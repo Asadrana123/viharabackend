@@ -75,11 +75,12 @@ test("v4: every save route (links, owners, tasks, sale goals and jobs, posts, ad
   }
 });
 
-test("v4: the two sends that touch Meta answer 501 for an admin (not connected)", async () => {
+test("v4: the two sends that touch Meta refuse a bad request for an admin (nothing is sent)", async () => {
   const P = "/api/v1/admin-analytics/property-funnel";
-  for (const path of ["/leads/1/stage", "/ads/1/tracking-tags"]) {
-    const res = await fetch(base + P + path, { method: "POST", headers: { "content-type": "application/json", ...as(ADMIN) }, body: "{}" });
-    assert.equal(res.status, 501, path);
-    assert.match((await res.json()).error, /isn't connected/);
-  }
+  const post = (path, body) => fetch(base + P + path, { method: "POST", headers: { "content-type": "application/json", ...as(ADMIN) }, body: JSON.stringify(body) });
+  const stage = await post("/leads/not-an-id/stage", { stage: "nope" });
+  assert.equal(stage.status, 400);
+  assert.match((await stage.json()).error, /stage must be/);
+  assert.equal((await post("/leads/not-an-id/stage", { stage: "won" })).status, 400); // no revenue
+  assert.equal((await post("/leads/not-an-id/stage", { stage: "qualified" })).status, 404); // no such lead
 });

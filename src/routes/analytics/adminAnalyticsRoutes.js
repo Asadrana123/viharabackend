@@ -23,7 +23,7 @@ router.post("/property-funnel/links", pf.createFunnelLink);
 router.patch("/property-funnel/links/:id", pf.updateFunnelLink);
 router.post("/property-funnel/leads/:leadId/owner", pf.setFunnelLeadOwner);
 router.post("/property-funnel/leads/:leadId/tasks", pf.addFunnelLeadTask);
-router.post("/property-funnel/leads/:leadId/stage", pf.notConnected("Sending lead stages to Meta"));
+router.post("/property-funnel/leads/:leadId/stage", pf.setFunnelLeadStage);
 router.patch("/property-funnel/tasks/:id", pf.updateFunnelLeadTask);
 router.patch("/property-funnel/sales/:propertyId", pf.saveFunnelSaleGoal);
 router.post("/property-funnel/sales/:propertyId/tasks", pf.addFunnelSaleTasks);
@@ -31,6 +31,6 @@ router.get("/property-funnel/sales/:propertyId/meta", pf.getFunnelSaleMeta);
 router.patch("/property-funnel/sale-tasks/:id", pf.updateFunnelSaleTask);
 router.patch("/property-funnel/posts/:postId", pf.setFunnelPostProperty);
 router.post("/property-funnel/ads/:adId/mapping", pf.saveFunnelAdMapping);
-router.post("/property-funnel/ads/:adId/tracking-tags", pf.notConnected("Fix in Meta"));
+router.post("/property-funnel/ads/:adId/tracking-tags", pf.fixFunnelAdTags);
 
 module.exports = router;

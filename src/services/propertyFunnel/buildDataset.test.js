@@ -14,7 +14,7 @@ function inputs(over = {}) {
       { id: Q, address: "1983 Law St", city: "New Orleans", state: "LA", status: "upcoming", saleDate: null, startingBid: null, imageUrl: "https://x.test/a.jpg" },
     ],
     extraLinks: [], ads: [], adDays: [], adLinks: [], adSetStages: [], ga4Rows: [], clarityRows: [], blogPosts: [], socialPosts: [], syncRuns: [],
-    utmLinks: [], ga4UtmRows: [], leadOwners: [], leadTasks: [], saleTasks: [], saleSettings: [], adLifetime: [], pipelines: [],
+    utmLinks: [], ga4UtmRows: [], leadOwners: [], leadStages: [], rounds: new Map(), leadTasks: [], saleTasks: [], saleSettings: [], adLifetime: [], pipelines: [],
     leads: [
       // Jane: Meta form lead, registered (her registration has her email in capitals)
       { id: "L1", createdAt: new Date("2026-11-03T18:00:00Z"), name: "Jane Doe", phone: "+14105552291", email: "jane.doe@gmail.com", propertyId: P, kind: "meta_form", utm: {}, adId: null, buyerTypeRaw: "Cash investor" },
@@ -209,4 +209,21 @@ test("a registration with no lead counts on its own UTM (saved from 9 Nov 2026)"
   const row = d.propertyDays.find((r) => r.propertyId === Q && r.date === "2026-11-07");
   assert.equal(row.channel, "Meta ads");
   assert.equal(row.registrations, 1);
+});
+
+test("v4: rounds come from the bidding floor; the open round takes the property's own date", () => {
+  const d = build({ rounds: new Map([[P, [
+    { round: 1, saleDate: new Date("2026-10-20T16:00:00Z"), closedAt: new Date("2026-10-24T16:00:00Z"), won: false, totalBids: 0 },
+    { round: 2, saleDate: new Date("2026-10-20T16:00:00Z"), closedAt: null, won: false, totalBids: 0 },
+  ]]]) });
+  const p = d.properties.find((x) => x.id === P);
+  assert.deepEqual(p.rounds.map((r) => [r.round, r.saleDate, r.status, r.note]), [[1, "2026-10-20", "no_sale", "No bids"], [2, "2026-11-12", "scheduled", null]]);
+  assert.equal(d.properties.find((x) => x.id === Q).rounds, undefined);
+});
+
+test("v4: marked lead stages come through on the lead", () => {
+  const at = new Date("2026-11-06T10:00:00Z");
+  const d = build({ leadStages: [{ leadId: "L1", stage: "QualifiedLead", at, setBy: "Ujwal", value: null, metaStatus: "sent", metaError: null, undoneAt: null }] });
+  assert.deepEqual(d.leads.find((l) => l.id === "L1").metaStages, [{ stage: "QualifiedLead", at: at.toISOString(), setBy: "Ujwal", value: null, metaStatus: "sent", metaError: null, undoneAt: null }]);
+  assert.deepEqual(d.leads.find((l) => l.id === "L2").metaStages, []);
 });

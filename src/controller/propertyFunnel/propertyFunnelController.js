@@ -67,10 +67,12 @@ exports.setFunnelAdSetStage = catchAsyncError(async (req, res, next) =>
 //   GET    /property-funnel/sales/:propertyId/meta     ?days=30&adIds=a,b → { live }
 //   PATCH  /property-funnel/posts/:postId              { propertyId: slug | null } → { ok }
 //   POST   /property-funnel/ads/:adId/mapping          { propertyIds?, awareness? } → { propertyIds, awareness, adSetId }
-//   POST   /property-funnel/leads/:leadId/stage        not connected (501)
-//   POST   /property-funnel/ads/:adId/tracking-tags    not connected (501)
+//   POST   /property-funnel/leads/:leadId/stage        { stage: qualified|registered|bid|won, value?, undo? } → MetaStageState (sends ONE Conversions API event)
+//   POST   /property-funnel/ads/:adId/tracking-tags    { name? } → { urlTags, link, created }  (Fix in Meta: changes the ad in Meta through Zernio)
 const work = require("../../services/propertyFunnel/workService");
 const { liveMeta } = require("../../services/propertyFunnel/liveAds");
+const tagFix = require("../../services/propertyFunnel/tagFixService");
+const leadStages = require("../../services/propertyFunnel/leadStageService");
 
 /** First name only: the tab stores people by first name (lib/team.ts). */
 const firstName = (req) => (req.user && req.user.name ? String(req.user.name).trim().split(/\s+/)[0] : null);
@@ -122,6 +124,13 @@ exports.getFunnelSaleMeta = catchAsyncError(async (req, res, next) =>
     const adIds = String(req.query.adIds || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 200);
     return { live: await liveMeta(req.params.propertyId, adIds, days) };
   }));
+
+// The stage state is the response itself (the lead panel reads it as is), plus success.
+exports.setFunnelLeadStage = catchAsyncError(async (req, res, next) =>
+  reply(res, next, 200, async () => leadStages.setStage(req.params.leadId, req.body || {}, firstName(req))));
+
+exports.fixFunnelAdTags = catchAsyncError(async (req, res, next) =>
+  reply(res, next, 200, async () => ({ ...(await tagFix.fixAdTags(req.params.adId, { name: req.body && req.body.name, createdBy: firstName(req) })), sample: false })));
 
 exports.setFunnelPostProperty = catchAsyncError(async (req, res, next) =>
   reply(res, next, 200, async () => { await work.setPostProperty(req.params.postId, req.body ? req.body.propertyId : undefined); return { ok: true }; }));

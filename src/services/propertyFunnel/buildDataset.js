@@ -15,6 +15,7 @@ const {
 const { buildTouches } = require("./pfTouches");
 const { TEAM_NAMES } = require("./team");
 const { linkOut, taskOut, saleTaskOut } = require("./workService");
+const { stagesByLead } = require("./leadStageService");
 
 const SITE = "https://www.vihara.ai";
 const num = (v) => (v == null ? null : Number(v));
@@ -64,6 +65,18 @@ function buildDataset(inp, { days = 60, now = new Date() } = {}) {
     ],
   }));
   const propIds = new Set(properties.map((p) => p.id));
+  // Auction rounds from the bidding floor, oldest first. The open round's date is the property's own (its round row is only refreshed on close).
+  for (const p of properties) {
+    const rs = (inp.rounds && inp.rounds.get(p.id)) || [];
+    if (!rs.length) continue;
+    const src = inp.properties.find((x) => x.id === p.id);
+    p.rounds = rs.map((r, i) => {
+      const open = !r.closedAt;
+      const date = open && i === rs.length - 1 && src && src.saleDate ? src.saleDate : r.saleDate;
+      const status = !open ? (r.won ? "sold" : "no_sale") : date && new Date(date) <= now ? "live" : "scheduled";
+      return { round: r.round, saleDate: date ? pacificDate(date) : null, status, note: !open && !r.won ? (r.totalBids ? "Reserve not met" : "No bids") : null };
+    });
+  }
 
   // ---------------------------------------------------------------- ads
   const linksByAd = new Map();
@@ -98,6 +111,7 @@ function buildDataset(inp, { days = 60, now = new Date() } = {}) {
   const samePerson = (l, r) => (r.emailKey && r.emailKey === emailKey(l.email)) || (r.phoneKey.length === 10 && r.phoneKey === phoneKey(l.phone));
 
   // ---------------------------------------------------------------- leads
+  const stagesFor = stagesByLead(inp.leadStages || []);
   const ownerByLead = new Map(inp.leadOwners.map((o) => [o.leadId, o.owner]));
   const leadRows = inp.leads.filter((l) => propIds.has(l.propertyId) && pacificDate(l.createdAt) >= minDate);
   const regLead = new Map(); // registration → the lead behind it (its channel)
@@ -116,7 +130,7 @@ function buildDataset(inp, { days = 60, now = new Date() } = {}) {
       registeredAt: first ? first.toISOString() : null,
       paidAt: null,
       owner: ownerByLead.get(l.id) || null,
-      metaStages: [],
+      metaStages: stagesFor.get(l.id) || [],
     };
   });
 

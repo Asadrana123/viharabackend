@@ -19,6 +19,7 @@ const pfAdSchema = new mongoose.Schema(
     linkUrl: { type: String, default: null }, // creative link; the property slug is read from it
     thumbnailUrl: { type: String, default: null },
     zernioId: { type: String, default: null }, // Zernio's own ad id (not Meta's), for reading and writing the ad
+    urlTagsCheckedAt: { type: Date, default: null }, // when the sync last read them
     urlTags: { type: String, default: null }, // the ad's "URL parameters" in Meta; null = not read yet
   },
   { timestamps: true, collection: "pf_ads" }

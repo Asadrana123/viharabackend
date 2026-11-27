@@ -30,6 +30,8 @@ const PfClarityPageDay = require("../../model/propertyFunnel/pfClarityPageDayMod
 const PfBlogPost = require("../../model/propertyFunnel/pfBlogPostModel");
 const PfSocialPost = require("../../model/propertyFunnel/pfSocialPostModel");
 const PfPropertyLink = require("../../model/propertyFunnel/pfPropertyLinkModel");
+const AuctionRound = require("../../model/bidding/auctionRoundModel");
+const PfLeadStage = require("../../model/propertyFunnel/pfLeadStageModel");
 const PfSyncRun = require("../../model/propertyFunnel/pfSyncRunModel");
 const PfUtmLink = require("../../model/propertyFunnel/pfUtmLinkModel");
 const PfGa4UtmDay = require("../../model/propertyFunnel/pfGa4UtmDayModel");
@@ -64,6 +66,19 @@ async function loadProperties() {
       imageUrl: p.image || null,
     };
   });
+}
+
+/** Every auction round per property (the bidding floor's record), oldest first, keyed by listing slug. */
+async function loadRounds(properties) {
+  const slugById = new Map(properties.map((p) => [p._id, p.id]));
+  const rows = await AuctionRound.find({ productId: { $in: [...slugById.keys()] } })
+    .select("productId roundNumber auctionStartDate closedAt winnerId totalBids").sort({ roundNumber: 1 }).lean();
+  const out = new Map();
+  for (const r of rows) {
+    const slug = slugById.get(String(r.productId));
+    if (slug) out.set(slug, [...(out.get(slug) || []), { round: r.roundNumber, saleDate: r.auctionStartDate || null, closedAt: r.closedAt || null, won: !!r.winnerId, totalBids: r.totalBids || 0 }]);
+  }
+  return out;
 }
 
 async function loadRegistrations(since, productIdToSlug) {
@@ -187,7 +202,7 @@ async function loadPipelines(now = new Date()) {
 /** Everything the page needs for [minDate, today]. `since` = the first instant of minDate, Pacific. */
 async function loadInputs({ since, minDate, now = new Date() }) {
   const [properties, extraLinks, ads, adDays, adLinks, adSetStages, ga4Rows, clarityRows, blogPosts, socialPosts, syncRuns,
-    utmLinks, ga4UtmRows, leadOwners, leadTasks, saleTasks, saleSettings, adLifetime] = await Promise.all([
+    utmLinks, ga4UtmRows, leadOwners, leadTasks, saleTasks, saleSettings, adLifetime, leadStages] = await Promise.all([
     loadProperties(),
     PfPropertyLink.find().sort({ sort: 1, label: 1 }).lean(),
     PfAd.find().lean(),
@@ -208,6 +223,7 @@ async function loadInputs({ since, minDate, now = new Date() }) {
     PfSaleTask.find({ $or: [{ doneAt: null }, { doneAt: { $gte: new Date(Date.now() - 60 * 86400000) } }] }).lean(),
     PfSaleSetting.find().lean(),
     PfAdDay.aggregate([{ $group: { _id: "$adId", spend: { $sum: "$spend" }, impressions: { $sum: "$impressions" }, clicks: { $sum: "$clicks" }, leads: { $sum: "$metaLeads" }, firstDay: { $min: "$date" } } }]),
+    PfLeadStage.find().lean(),
   ]);
   const productIdToSlug = new Map(properties.map((p) => [p._id, p.id]));
   const adProps = new Map();
@@ -221,7 +237,7 @@ async function loadInputs({ since, minDate, now = new Date() }) {
 
   return {
     properties, extraLinks, ads, adDays, adLinks, adSetStages, ga4Rows, clarityRows, blogPosts, socialPosts, syncRuns,
-    utmLinks, ga4UtmRows, leadOwners, leadTasks, saleTasks, saleSettings, adLifetime, pipelines: await loadPipelines(now),
+    utmLinks, ga4UtmRows, leadOwners, leadTasks, saleTasks, saleSettings, adLifetime, leadStages, pipelines: await loadPipelines(now), rounds: await loadRounds(properties),
     registrations, leads, signedUpEmails, ...history,
   };
 }

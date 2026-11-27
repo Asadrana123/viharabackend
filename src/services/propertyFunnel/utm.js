@@ -94,4 +94,43 @@ const sameLink = (a, b) =>
   a.destination === b.destination && a.source === b.source && a.medium === b.medium && a.campaign === b.campaign &&
   (a.content || "") === (b.content || "") && (a.term || "") === (b.term || "");
 
-module.exports = { PRESETS, presetById, META, clean, newLinkId, stripTags, buildLink, sameLink };
+/** "a=1&b=2" → { a: "1", b: "2" } (keys lowercased, values decoded). */
+function parseTags(str) {
+  const out = {};
+  for (const part of String(str || "").replace(/^\?/, "").split("&")) {
+    if (!part) continue;
+    const i = part.indexOf("=");
+    let k = i < 0 ? part : part.slice(0, i), v = i < 0 ? "" : part.slice(i + 1);
+    try { k = decodeURIComponent(k); } catch { /* keep raw */ }
+    try { v = decodeURIComponent(v); } catch { /* keep raw */ }
+    out[k.trim().toLowerCase()] = v.trim();
+  }
+  return out;
+}
+
+/** Zernio's urlTags (an array of { key, value }, or a string) → "k=v&k2=v2" with Meta's {{tokens}} left as they are. */
+function tagsToString(urlTags) {
+  if (typeof urlTags === "string") return urlTags.replace(/^\?/, "");
+  if (!Array.isArray(urlTags)) return null;
+  return urlTags.filter((t) => t && t.key).map((t) => `${t.key}=${enc(String(t.value ?? ""))}`).join("&");
+}
+
+function suggestCampaign(propertyId, goal, date = new Date()) {
+  const ym = `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, "0")}`;
+  return `${propertyId || "vihara"}_${ym}_${goal}`;
+}
+/** Property for an ad's link: its one property, else none (site-wide, e.g. /find for three NOLA homes). */
+const adPropertyId = (ad) => (ad.propertyIds && ad.propertyIds.length === 1 ? ad.propertyIds[0] : null);
+/** Keep the ad's own utm_campaign when it already follows property_yyyymm_goal; else suggest one. */
+function campaignForAd(ad, date = new Date()) {
+  const own = parseTags(ad.urlTags || "").utm_campaign || "";
+  return /^[a-z0-9-]+_\d{6}_[a-z0-9-]+$/.test(own) ? own : suggestCampaign(adPropertyId(ad), "register", date);
+}
+/** The saved Meta link for an ad: same page, tags stripped. */
+function linkForAd(ad, links) {
+  if (!ad.linkUrl) return undefined;
+  const dest = stripTags(ad.linkUrl);
+  return links.find((l) => l.status === "active" && l.preset === "meta_ad" && l.destination === dest);
+}
+
+module.exports = { parseTags, tagsToString, suggestCampaign, adPropertyId, campaignForAd, linkForAd, PRESETS, presetById, META, clean, newLinkId, stripTags, buildLink, sameLink };

@@ -17,6 +17,9 @@ const PfAd = require("../../../model/propertyFunnel/pfAdModel");
 const PfAdDay = require("../../../model/propertyFunnel/pfAdDayModel");
 const PfAdPropertyLink = require("../../../model/propertyFunnel/pfAdPropertyLinkModel");
 const { pacificDate, addDays, slugFromUrl } = require("../pfCore");
+const { tagsToString } = require("../utm");
+
+const TAG_READS_PER_RUN = 40; // one Zernio call per ad: the oldest-checked live ads first, so every one is read within a day
 
 const MAX_PAGES = 20; // 400 campaigns: far more than the account has
 
@@ -125,7 +128,26 @@ async function syncZernioAds({ days = 2, now = new Date() } = {}) {
       }
     }
   }
-  return `Meta ad account: ${adCount} ads, ${dayCount} ad-days, ${linked} new property links (${from} to ${to})`;
+  const tags = await readUrlTags();
+  return `Meta ad account: ${adCount} ads, ${dayCount} ad-days, ${linked} new property links, ${tags} ads' URL parameters read (${from} to ${to})`;
 }
 
-module.exports = { syncZernioAds, awarenessFromName, formatOf, statusOf };
+/**
+ * Reads the URL parameters of live ads that open a page (GET /v1/ads/{id}/tracking-tags) into pf_ads.urlTags, for
+ * Data health → Meta ad link tags. Read-only. A failure on one ad leaves its tags as they were.
+ */
+async function readUrlTags(request = zernio.request) {
+  const ads = await PfAd.find({ status: "active", linkUrl: { $nin: [null, ""] }, zernioId: { $ne: null } })
+    .sort({ urlTagsCheckedAt: 1 }).limit(TAG_READS_PER_RUN).select("adId zernioId").lean();
+  let n = 0;
+  for (const a of ads) {
+    try {
+      const r = await request("get", `/v1/ads/${encodeURIComponent(a.zernioId)}/tracking-tags`);
+      const tags = tagsToString(r && (r.urlTags ?? (r.adTags && r.adTags.urlTags)));
+      if (tags !== null) { await PfAd.updateOne({ adId: a.adId }, { $set: { urlTags: tags, urlTagsCheckedAt: new Date() } }); n++; }
+    } catch { /* leave it; it is tried again next run */ }
+  }
+  return n;
+}
+
+module.exports = { syncZernioAds, readUrlTags, awarenessFromName, formatOf, statusOf };
