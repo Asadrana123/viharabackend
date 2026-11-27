@@ -8,8 +8,8 @@
 //      (https://docs.zernio.com/ads/update-ad-tracking-tags). Meta creatives can't be edited, so Zernio rebuilds the
 //      creative with the same image and text, and Meta can restart the ad's learning (the page says so first).
 //   4. save the tags Zernio answers with on the ad
-// Not run against a live ad yet: Zernio's own docs disagree on whether urlTags can be sent alone, so the first real
-// run should be one paused ad.
+// Run for real on 27 Nov 2026 on a paused test ad: Zernio accepts urlTags on their own, the tags read back from Meta
+// as sent, and the campaign, ad set and ad stayed paused.
 const zernio = require("../adsLoop/zernioClient");
 const PfAd = require("../../model/propertyFunnel/pfAdModel");
 const PfAdPropertyLink = require("../../model/propertyFunnel/pfAdPropertyLinkModel");
