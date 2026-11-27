@@ -39,6 +39,7 @@ const PfLeadOwner = require("../../model/propertyFunnel/pfLeadOwnerModel");
 const PfLeadTask = require("../../model/propertyFunnel/pfLeadTaskModel");
 const PfSaleTask = require("../../model/propertyFunnel/pfSaleTaskModel");
 const PfSaleSetting = require("../../model/propertyFunnel/pfSaleSettingModel");
+const { loadPastMatches } = require("./pastMatches");
 const { toStatus, stateCode, toDate, phoneKey, emailKey, e164 } = require("./pfCore");
 
 // The two properties that still have their own lead collections.
@@ -235,8 +236,11 @@ async function loadInputs({ since, minDate, now = new Date() }) {
   const emails = [...new Set(leads.map((l) => emailKey(l.email)).filter(Boolean))];
   const [signedUpEmails, history] = await Promise.all([loadSignedUpEmails(emails), loadContactHistory(phoneKeys, emails)]);
 
+  const ownerByLead = new Map(leadOwners.map((o) => [o.leadId, o.owner]));
+  const pastMatches = await loadPastMatches({ funnelProps: properties, adProps, adSingleProperty, ownerByLead, now }).catch((e) => { console.error("past matches failed:", e.message); return null; });
+
   return {
-    properties, extraLinks, ads, adDays, adLinks, adSetStages, ga4Rows, clarityRows, blogPosts, socialPosts, syncRuns,
+    pastMatches, properties, extraLinks, ads, adDays, adLinks, adSetStages, ga4Rows, clarityRows, blogPosts, socialPosts, syncRuns,
     utmLinks, ga4UtmRows, leadOwners, leadTasks, saleTasks, saleSettings, adLifetime, leadStages, pipelines: await loadPipelines(now), rounds: await loadRounds(properties),
     registrations, leads, signedUpEmails, ...history,
   };

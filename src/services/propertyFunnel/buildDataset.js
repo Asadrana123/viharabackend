@@ -319,6 +319,7 @@ function buildDataset(inp, { days = 60, now = new Date() } = {}) {
     minDate, maxDate,
     properties, propertyDays, ads, adDays, clarityDays, leads, touches, posts, postDays, socialPosts, sources,
     utmLinks, utmLinkDays, tasks, saleTasks, saleSettings, team: TEAM_NAMES, pipelines: inp.pipelines, adLifetime: adLifetimeOut,
+    ...(inp.pastMatches ? { pastMatches: inp.pastMatches } : {}),
     checks: [{ label: "Meta spend linked to a property", aLabel: "All Meta spend", a: Math.round(metaSpend * 100) / 100, bLabel: "Linked to a property", b: Math.round(linkedSpend * 100) / 100 }],
   };
 }
