@@ -60,3 +60,26 @@ test("ad links and Cold / Warm / Hot can't be read or changed by a non-admin or 
   assert.equal((await put("/api/v1/admin-analytics/property-funnel/ad-links/123", as(BUYER))).status, 403);
   assert.equal((await put("/api/v1/admin-analytics/property-funnel/ad-sets/456/stage", as(BUYER))).status, 403);
 });
+
+test("v4: every save route (links, owners, tasks, sale goals and jobs, posts, ad mapping) is admin-only", async () => {
+  const P = "/api/v1/admin-analytics/property-funnel";
+  const routes = [
+    ["POST", "/links"], ["PATCH", "/links/lk-abc"], ["POST", "/leads/1/owner"], ["POST", "/leads/1/tasks"], ["POST", "/leads/1/stage"],
+    ["PATCH", "/tasks/tk-1"], ["PATCH", "/sales/x"], ["POST", "/sales/x/tasks"], ["GET", "/sales/x/meta"], ["PATCH", "/sale-tasks/st-1"],
+    ["PATCH", "/posts/p1"], ["POST", "/ads/1/mapping"], ["POST", "/ads/1/tracking-tags"],
+  ];
+  for (const [method, path] of routes) {
+    const call = (headers = {}) => fetch(base + P + path, { method, headers: { "content-type": "application/json", ...headers }, body: method === "GET" ? undefined : "{}" });
+    assert.equal((await call()).status, 401, `${method} ${path} signed out`);
+    assert.equal((await call(as(BUYER))).status, 403, `${method} ${path} non-admin`);
+  }
+});
+
+test("v4: the two sends that touch Meta answer 501 for an admin (not connected)", async () => {
+  const P = "/api/v1/admin-analytics/property-funnel";
+  for (const path of ["/leads/1/stage", "/ads/1/tracking-tags"]) {
+    const res = await fetch(base + P + path, { method: "POST", headers: { "content-type": "application/json", ...as(ADMIN) }, body: "{}" });
+    assert.equal(res.status, 501, path);
+    assert.match((await res.json()).error, /isn't connected/);
+  }
+});

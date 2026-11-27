@@ -18,6 +18,8 @@ const pfAdSchema = new mongoose.Schema(
     format: { type: String, enum: ["Video", "Image", "Carousel"], required: true },
     linkUrl: { type: String, default: null }, // creative link; the property slug is read from it
     thumbnailUrl: { type: String, default: null },
+    zernioId: { type: String, default: null }, // Zernio's own ad id (not Meta's), for reading and writing the ad
+    urlTags: { type: String, default: null }, // the ad's "URL parameters" in Meta; null = not read yet
   },
   { timestamps: true, collection: "pf_ads" }
 );

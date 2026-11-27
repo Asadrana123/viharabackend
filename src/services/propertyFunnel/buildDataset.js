@@ -5,14 +5,16 @@
 // server/build-dataset.ts, on our collections.
 //
 // Rules the page depends on: daily rows only, no totals; null = unknown, 0 = zero; Pacific dates;
-// phones and emails masked here, never sent in full.
+// phones and emails are sent in full (v4: the team calls and texts from the lead panel), so the route is admin-only.
 // Paid: we don't record payments yet, so `paid`, `paidAmount` and `paidAt` are always null (Prajwal, 9 Nov).
 
 const {
   pacificDate, addDays, pacificDayStart, slugFromUrl, channelFromGa4, channelFromLead,
-  phoneKey, emailKey, maskPhone, maskEmail, buyerType,
+  phoneKey, emailKey, formatPhone, formatEmail, buyerType,
 } = require("./pfCore");
 const { buildTouches } = require("./pfTouches");
+const { TEAM_NAMES } = require("./team");
+const { linkOut, taskOut, saleTaskOut } = require("./workService");
 
 const SITE = "https://www.vihara.ai";
 const num = (v) => (v == null ? null : Number(v));
@@ -78,6 +80,10 @@ function buildDataset(inp, { days = 60, now = new Date() } = {}) {
       destination: destinationOf(a.linkUrl), propertyIds: ids,
       propertyLink: !ids.length ? "not linked" : links.some((l) => l.linkedBy === "ad link") ? "ad link" : "ad_property table",
       thumbnailUrl: a.thumbnailUrl || null,
+      // v4: the ad's creative link, its URL parameters (null = not read from Meta yet) and what the sync decided before marketing's override.
+      linkUrl: a.linkUrl || null, urlTags: a.linkUrl ? (a.urlTags ?? null) : null,
+      autoPropertyIds: [...new Set(links.filter((l) => l.linkedBy === "ad link").map((l) => l.propertyId))],
+      awarenessAuto: a.awarenessAuto || "Cold",
     };
   });
   const adById = new Map(ads.map((a) => [a.id, a]));
@@ -92,6 +98,7 @@ function buildDataset(inp, { days = 60, now = new Date() } = {}) {
   const samePerson = (l, r) => (r.emailKey && r.emailKey === emailKey(l.email)) || (r.phoneKey.length === 10 && r.phoneKey === phoneKey(l.phone));
 
   // ---------------------------------------------------------------- leads
+  const ownerByLead = new Map(inp.leadOwners.map((o) => [o.leadId, o.owner]));
   const leadRows = inp.leads.filter((l) => propIds.has(l.propertyId) && pacificDate(l.createdAt) >= minDate);
   const regLead = new Map(); // registration → the lead behind it (its channel)
   const leads = leadRows.map((l) => {
@@ -103,11 +110,13 @@ function buildDataset(inp, { days = 60, now = new Date() } = {}) {
       .map((c) => (c ? String(c) : null)).find((c) => c && adById.has(c)) || null;
     return {
       id: l.id, propertyId: l.propertyId, createdAt: new Date(l.createdAt).toISOString(), date: pacificDate(l.createdAt),
-      name: l.name, phone: maskPhone(l.phone), email: maskEmail(l.email), location: null,
+      name: l.name, phone: formatPhone(l.phone), email: formatEmail(l.email), location: null,
       channel, adId, source: sourceLabel(l.kind, l.utm || {}), buyerType: buyerType(l.buyerTypeRaw),
       signedUp: inp.signedUpEmails.has(emailKey(l.email)),
       registeredAt: first ? first.toISOString() : null,
       paidAt: null,
+      owner: ownerByLead.get(l.id) || null,
+      metaStages: [],
     };
   });
 
@@ -229,6 +238,9 @@ function buildDataset(inp, { days = 60, now = new Date() } = {}) {
     id: s.postId, platform: s.platform, publishedAt: s.publishedAt, text: s.text || "", url: s.url || null, thumbnailUrl: s.thumbnailUrl || null,
     propertyId: s.propertyId && propIds.has(s.propertyId) ? s.propertyId : null,
     impressions: num(s.impressions), reach: num(s.reach), engagement: num(s.engagement), clicks: num(s.clicks), videoViews: num(s.videoViews),
+    format: s.format || null, placement: s.placement || null, shares: num(s.shares), saves: num(s.saves),
+    avgWatchSec: num(s.avgWatchSec), skipRate: num(s.skipRate), durationSec: num(s.durationSec), creativeId: s.creativeId || null,
+    propertyLinkedBy: s.propertyLinkedBy === "manual" ? "manual" : "auto",
   }));
 
   // ---------------------------------------------------------------- health
@@ -248,10 +260,51 @@ function buildDataset(inp, { days = 60, now = new Date() } = {}) {
     ...inp.syncRuns.map((r) => ({ name: r.source, ok: !!r.ok, lastSync: r.lastSuccess ? new Date(r.lastSuccess).toISOString() : null, detail: r.detail || "" })),
   ];
 
+  // ---------------------------------------------------------------- v4: UTM links, tasks, sale work
+  const utmLinks = inp.utmLinks.map(linkOut);
+  const linkIds = new Set(utmLinks.map((l) => l.id));
+  const uld = new Map();
+  const linkDay = (linkId, date, source, term) => {
+    const k = `${linkId}|${date}|${source || ""}|${term || ""}`;
+    if (!uld.has(k)) uld.set(k, { linkId, date, source: source || null, term: term || null, visits: ga4Known ? 0 : null, leads: 0, registrations: 0, paid: null });
+    return uld.get(k);
+  };
+  for (const g of inp.ga4UtmRows) {
+    if (!linkIds.has(g.campaignId) || g.date < minDate) continue;
+    const source = String(g.sourceMedium || "").split(" / ")[0] || null;
+    linkDay(g.campaignId, g.date, source, g.term).visits += Number(g.sessions);
+  }
+  for (const l of leadRows) {
+    const id = l.utm && l.utm.utm_id;
+    if (!id || !linkIds.has(id)) continue;
+    const date = pacificDate(l.createdAt);
+    const r = linkDay(id, date, l.utm.utm_source, l.utm.utm_term);
+    r.leads++;
+    if ((regsByProp.get(l.propertyId) || []).some((x) => samePerson(l, x))) r.registrations++;
+  }
+  // A registration that carries the link's id itself and has no lead behind it counts too.
+  for (const regs of regsByProp.values()) for (const r of regs) {
+    const id = r.utm && r.utm.utm_id;
+    if (!id || !linkIds.has(id) || regLead.has(r) || pacificDate(r.at) < minDate) continue;
+    linkDay(id, pacificDate(r.at), r.utm.utm_source, r.utm.utm_term).registrations++;
+  }
+  const utmLinkDays = [...uld.values()];
+
+  const leadIds = new Set(leads.map((l) => l.id));
+  const tasks = inp.leadTasks.filter((t) => leadIds.has(t.leadId)).map(taskOut);
+  const saleTasks = inp.saleTasks.filter((t) => propIds.has(t.propertyId)).map(saleTaskOut);
+  const saleSettings = inp.saleSettings.filter((x) => propIds.has(x.propertyId))
+    .map((x) => ({ propertyId: x.propertyId, round: x.round ?? 1, registrationGoal: x.registrationGoal ?? null }));
+  const adLifetimeOut = inp.adLifetime.filter((a) => adById.has(a._id)).map((a) => ({
+    adId: a._id, spend: Math.round(Number(a.spend || 0) * 100) / 100, impressions: Number(a.impressions || 0), clicks: Number(a.clicks || 0),
+    leads: a.leads == null ? null : Number(a.leads), firstDay: a.firstDay || null,
+  }));
+
   return {
     sample: false, generatedAt: now.toISOString(), timezone: "America/Los_Angeles", currency: "USD",
     minDate, maxDate,
     properties, propertyDays, ads, adDays, clarityDays, leads, touches, posts, postDays, socialPosts, sources,
+    utmLinks, utmLinkDays, tasks, saleTasks, saleSettings, team: TEAM_NAMES, pipelines: inp.pipelines, adLifetime: adLifetimeOut,
     checks: [{ label: "Meta spend linked to a property", aLabel: "All Meta spend", a: Math.round(metaSpend * 100) / 100, bLabel: "Linked to a property", b: Math.round(linkedSpend * 100) / 100 }],
   };
 }

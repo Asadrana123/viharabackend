@@ -86,6 +86,7 @@ async function syncZernioAds({ days = 2, now = new Date() } = {}) {
               format: formatOf(a),
               linkUrl: link,
               thumbnailUrl: (a.creative && a.creative.thumbnailUrl) || null,
+              zernioId: a._id ? String(a._id) : null,
             },
           },
           { upsert: true }

@@ -33,6 +33,9 @@ const fanOut = (leads, t) => leads.map((l) => ({ ...t, leadId: l.id }));
 
 // ---------------------------------------------------------------- VText
 
+/** A text's words, short and on one line. */
+const shortText = (t) => (t ? String(t).replace(/\s+/g, " ").trim().slice(0, 240) || null : null);
+
 const SENT = new Set(["sent", "accepted"]);
 const DELIVERED = new Set(["delivered", "read"]);
 const FAILED = new Set(["failed", "cancelled", "blocked"]);
@@ -68,13 +71,13 @@ function vtextTouches(messages, contacts, idx) {
         if (!outcome) continue;
         const o = m.origin || {};
         const by = o.sentBy && o.sentBy.adminName ? String(o.sentBy.adminName).split(" ")[0] : AUTOMATED.has(o.kind) ? "Automation" : null;
-        sent.push({ at: textTime(m), outcome, by, template: o.templateKey || null });
+        sent.push({ at: textTime(m), outcome, by, template: o.templateKey || null, message: shortText(m.body) });
       } else if (m.direction === "in") {
         // A reply upgrades the last text we sent before it; a person who texts first is a touch of its own.
         const at = textTime(m);
         const last = [...sent].reverse().find((s) => s.at <= at);
-        if (last) last.outcome = better(last.outcome, "Replied");
-        else sent.push({ at, outcome: "Replied", by: null, template: null });
+        if (last) { last.outcome = better(last.outcome, "Replied"); last.message = shortText(m.body) || last.message; }
+        else sent.push({ at, outcome: "Replied", by: null, template: null, message: shortText(m.body) });
       }
     }
     const optOutAt = c.optOut && c.optOut.isOptedOut && c.optOut.at ? new Date(c.optOut.at) : null;
@@ -84,7 +87,7 @@ function vtextTouches(messages, contacts, idx) {
     }
     const leads = idx.byPhone.get(phoneOf.get(String(c._id)));
     for (const s of sent) {
-      out.push(...fanOut(leadsAt(leads, s.at), { at: s.at.toISOString(), kind: "VText", outcome: s.outcome, durationSec: null, by: s.by, template: s.template }));
+      out.push(...fanOut(leadsAt(leads, s.at), { at: s.at.toISOString(), kind: "VText", outcome: s.outcome, durationSec: null, by: s.by, template: s.template, message: s.message || null }));
     }
   }
   return out;
@@ -101,6 +104,26 @@ function callOutcome(call) {
   return "Connected"; // positive, negative, callback: a person talked to Maya
 }
 
+const list = (v) => (Array.isArray(v) ? v : v ? [v] : []).map((x) => String(x).trim().slice(0, 200)).filter(Boolean).slice(0, 6);
+
+/** Maya's call log row → the conversation the lead timeline shows. Her analysis plan's shape isn't fixed, so read it defensively. */
+function conversationOf(c, outcome) {
+  if (outcome !== "Connected") return null;
+  const sd = c.structuredData && typeof c.structuredData === "object" ? c.structuredData : {};
+  const grade = c.grade && c.grade.outcome;
+  const result = grade === "positive" ? "interested" : grade === "callback" ? "callback" : grade === "negative" ? "not_interested" : null;
+  const lines = String(c.transcript || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 40).map((l) => {
+    const m = l.match(/^(ai|assistant|bot|maya|user|customer|lead)\s*:\s*(.*)$/i);
+    return m ? { speaker: /^(ai|assistant|bot|maya)$/i.test(m[1]) ? "agent" : "lead", text: m[2].slice(0, 400) } : { speaker: "agent", text: l.slice(0, 400) };
+  });
+  return {
+    agent: "Maya", result, objections: list(sd.objections || sd.objection), questions: list(sd.questions_for_advisor || sd.questions),
+    id: String(c._id), summary: c.summary ? String(c.summary).slice(0, 600) : null,
+    nextStep: sd.next_step || sd.nextStep ? String(sd.next_step || sd.nextStep).slice(0, 200) : null,
+    recordingUrl: c.recordingUrl || null, transcript: lines.length ? lines : null,
+  };
+}
+
 function callTouches(calls, idx) {
   const out = [];
   for (const c of calls) {
@@ -109,6 +132,7 @@ function callTouches(calls, idx) {
     out.push(...fanOut(leadsAt(idx.byPhone.get(phoneKey(c.phone)), at), {
       at: at.toISOString(), kind: "Call", outcome,
       durationSec: outcome === "Connected" ? Math.round(Number(c.durationSeconds || 0)) : null, by: "Maya", template: null,
+      call: conversationOf(c, outcome),
     }));
   }
   return out;

@@ -54,3 +54,87 @@ exports.setFunnelAdLinks = catchAsyncError(async (req, res, next) =>
 
 exports.setFunnelAdSetStage = catchAsyncError(async (req, res, next) =>
   answer(res, next, () => adLinks.setAdSetStage(req.params.adSetId, req.body ? req.body.awareness : undefined, adminName(req))));
+
+// ---------------------------------------------------------------- v4: what marketing saves from the tab
+//   POST   /property-funnel/links                      { name, preset, propertyId, destination, campaign, content, source, term, notes } → 201 { link }
+//   PATCH  /property-funnel/links/:id                  { name?, notes?, status?, sharedWith?, locked? } → { link }
+//   POST   /property-funnel/leads/:leadId/owner        { owner: "<first name>" | null } → { owner }
+//   POST   /property-funnel/leads/:leadId/tasks        { title, dueAt, assignee?, source? } → 201 { task }
+//   PATCH  /property-funnel/tasks/:id                  { done?, title?, dueAt?, assignee?, delete? } → { task }
+//   PATCH  /property-funnel/sales/:propertyId          { round?, registrationGoal } → { ok }
+//   POST   /property-funnel/sales/:propertyId/tasks    { round?, tasks: [...] } → { tasks }
+//   PATCH  /property-funnel/sale-tasks/:id             { done?, title?, dueAt?, kind?, assignee?, delete? } → { task }
+//   GET    /property-funnel/sales/:propertyId/meta     ?days=30&adIds=a,b → { live }
+//   PATCH  /property-funnel/posts/:postId              { propertyId: slug | null } → { ok }
+//   POST   /property-funnel/ads/:adId/mapping          { propertyIds?, awareness? } → { propertyIds, awareness, adSetId }
+//   POST   /property-funnel/leads/:leadId/stage        not connected (501)
+//   POST   /property-funnel/ads/:adId/tracking-tags    not connected (501)
+const work = require("../../services/propertyFunnel/workService");
+const { liveMeta } = require("../../services/propertyFunnel/liveAds");
+
+/** First name only: the tab stores people by first name (lib/team.ts). */
+const firstName = (req) => (req.user && req.user.name ? String(req.user.name).trim().split(/\s+/)[0] : null);
+
+// Answers in the shape the tab reads: { error } for a problem, plus anything the screen needs ({ errors }, { existing }).
+async function reply(res, next, status, run) {
+  try {
+    return res.status(status).json({ success: true, ...(await run()) });
+  } catch (error) {
+    if (error instanceof work.InputError || error instanceof adLinks.InputError) {
+      const code = error.status || 400;
+      return res.status(code).json({ success: false, message: error.message, error: error.message, ...(error.extra || {}) });
+    }
+    console.error("[property-funnel] save failed:", error);
+    return next(new Errorhandler("Could not save that right now. Try again in a minute.", 500));
+  }
+}
+
+exports.createFunnelLink = catchAsyncError(async (req, res, next) =>
+  reply(res, next, 201, async () => ({ link: await work.createLink(req.body || {}, firstName(req)) })));
+
+exports.updateFunnelLink = catchAsyncError(async (req, res, next) =>
+  reply(res, next, 200, async () => ({ link: await work.updateLink(req.params.id, req.body || {}) })));
+
+exports.setFunnelLeadOwner = catchAsyncError(async (req, res, next) =>
+  reply(res, next, 200, async () => {
+    const o = req.body && req.body.owner;
+    return { owner: await work.setOwner(req.params.leadId, typeof o === "string" && o ? o : null, firstName(req)) };
+  }));
+
+exports.addFunnelLeadTask = catchAsyncError(async (req, res, next) =>
+  reply(res, next, 201, async () => ({ task: await work.addTask(req.params.leadId, req.body || {}, firstName(req)) })));
+
+exports.updateFunnelLeadTask = catchAsyncError(async (req, res, next) =>
+  reply(res, next, 200, async () => ({ task: await work.updateTask(req.params.id, req.body || {}) })));
+
+exports.saveFunnelSaleGoal = catchAsyncError(async (req, res, next) =>
+  reply(res, next, 200, async () => { await work.saveGoal(req.params.propertyId, req.body || {}); return { ok: true }; }));
+
+exports.addFunnelSaleTasks = catchAsyncError(async (req, res, next) =>
+  reply(res, next, 200, async () => ({ tasks: await work.addSaleTasks(req.params.propertyId, req.body || {}, firstName(req)) })));
+
+exports.updateFunnelSaleTask = catchAsyncError(async (req, res, next) =>
+  reply(res, next, 200, async () => ({ task: await work.updateSaleTask(req.params.id, req.body || {}) })));
+
+exports.getFunnelSaleMeta = catchAsyncError(async (req, res, next) =>
+  reply(res, next, 200, async () => {
+    const days = Math.min(90, Math.max(7, Number(req.query.days) || 30));
+    const adIds = String(req.query.adIds || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 200);
+    return { live: await liveMeta(req.params.propertyId, adIds, days) };
+  }));
+
+exports.setFunnelPostProperty = catchAsyncError(async (req, res, next) =>
+  reply(res, next, 200, async () => { await work.setPostProperty(req.params.postId, req.body ? req.body.propertyId : undefined); return { ok: true }; }));
+
+exports.saveFunnelAdMapping = catchAsyncError(async (req, res, next) =>
+  reply(res, next, 200, async () => {
+    const b = req.body || {};
+    const propertyIds = Array.isArray(b.propertyIds) ? b.propertyIds.filter((x) => typeof x === "string") : undefined;
+    const awareness = b.awareness === null ? null : typeof b.awareness === "string" ? b.awareness : undefined;
+    if (!propertyIds && awareness === undefined) throw new work.InputError("Send propertyIds or awareness");
+    return work.saveMapping(req.params.adId, { propertyIds, awareness }, firstName(req));
+  }));
+
+// Sending to Meta (the lead-stage buttons and Fix in Meta) is not connected: it needs a real test against Meta first.
+exports.notConnected = (what) => (req, res) =>
+  res.status(501).json({ success: false, message: `${what} isn't connected yet.`, error: `${what} isn't connected yet.` });
