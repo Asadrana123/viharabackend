@@ -133,4 +133,14 @@ function linkForAd(ad, links) {
   return links.find((l) => l.status === "active" && l.preset === "meta_ad" && l.destination === dest);
 }
 
-module.exports = { parseTags, tagsToString, suggestCampaign, adPropertyId, campaignForAd, linkForAd, PRESETS, presetById, META, clean, newLinkId, stripTags, buildLink, sameLink };
+/**
+ * Tags to send for an ad: our link's tags, plus the ad's own Zernio tag `zrn` (e.g. zrn={{ad.id}}) when it already has one.
+ * Zernio adds zrn itself, so rewriting an ad's tags without it would drop it (Prajwal, 27 Nov 2026). Our tag wins if the link
+ * has its own zrn. `current` = the ad's tags now (string or null).
+ */
+function withKeptZrn(tags, current) {
+  const had = parseTags(current).zrn;
+  return had && !("zrn" in tags) ? { ...tags, zrn: had } : tags;
+}
+
+module.exports = { withKeptZrn, parseTags, tagsToString, suggestCampaign, adPropertyId, campaignForAd, linkForAd, PRESETS, presetById, META, clean, newLinkId, stripTags, buildLink, sameLink };

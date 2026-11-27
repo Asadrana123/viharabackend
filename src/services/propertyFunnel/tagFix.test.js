@@ -28,3 +28,12 @@ test("the saved Meta link for an ad is found by its page", () => {
   assert.equal(stripTags(dest + "?utm_source=old&a=1"), dest + "?a=1");
   assert.equal(linkForAd({ linkUrl: null }, []), undefined);
 });
+
+test("Fix in Meta keeps the ad's own zrn tag, and never invents one", () => {
+  const { withKeptZrn } = require("./utm");
+  const ours = { utm_source: "{{site_source_name}}", utm_id: "lk-1" };
+  assert.deepEqual(withKeptZrn(ours, "utm_source=meta&zrn={{ad.id}}"), { ...ours, zrn: "{{ad.id}}" });
+  assert.deepEqual(withKeptZrn(ours, "utm_source=meta"), ours);
+  assert.deepEqual(withKeptZrn(ours, null), ours);
+  assert.deepEqual(withKeptZrn({ ...ours, zrn: "mine" }, "zrn={{ad.id}}"), { ...ours, zrn: "mine" });
+});

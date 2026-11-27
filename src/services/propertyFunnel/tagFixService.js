@@ -14,7 +14,7 @@ const zernio = require("../adsLoop/zernioClient");
 const PfAd = require("../../model/propertyFunnel/pfAdModel");
 const PfAdPropertyLink = require("../../model/propertyFunnel/pfAdPropertyLinkModel");
 const PfUtmLink = require("../../model/propertyFunnel/pfUtmLinkModel");
-const { stripTags, parseTags, tagsToString, linkForAd, adPropertyId, campaignForAd } = require("./utm");
+const { stripTags, parseTags, tagsToString, linkForAd, adPropertyId, campaignForAd, withKeptZrn } = require("./utm");
 const work = require("./workService");
 
 /** The ad's URL parameters as Zernio has them right now (a string), or null when it can't be read. */
@@ -51,7 +51,9 @@ async function fixAdTags(adId, { name, createdBy }, request = zernio.request) {
   }
 
   // 3. Meta, through Zernio. The tags carry Meta's tokens ({{site_source_name}}, {{placement}}, {{ad.id}}).
-  const tags = parseTags(link.urlTags);
+  // Keep the ad's own zrn tag if it has one: read the ad's tags from Meta now (the stored copy can be old).
+  const current = await readTags(ad.zernioId, request).catch(() => ad.urlTags || null);
+  const tags = withKeptZrn(parseTags(link.urlTags), current);
   let answer;
   try {
     answer = await request("patch", `/v1/ads/${encodeURIComponent(ad.zernioId)}/tracking-tags`, {
@@ -61,7 +63,7 @@ async function fixAdTags(adId, { name, createdBy }, request = zernio.request) {
   } catch (e) {
     throw new work.InputError(`Zernio said no: ${e.message}`, 502);
   }
-  const savedTags = tagsToString(answer && answer.urlTags) || link.urlTags;
+  const savedTags = tagsToString(answer && answer.urlTags) || tagsToString(Object.entries(tags).map(([key, value]) => ({ key, value })));
   await PfAd.updateOne({ adId: ad.adId }, { $set: { urlTags: savedTags, urlTagsCheckedAt: new Date() } });
   return { urlTags: savedTags, link, created };
 }

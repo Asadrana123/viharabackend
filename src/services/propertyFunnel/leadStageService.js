@@ -2,13 +2,13 @@
 //
 // Property Funnel v4, lead panel → Meta stage: tell Meta which leads became real buyers (Qualified, Registered
 // bidder, Bid placed, Won / funded), so ads find more people like them. Each press sends ONE Conversions API
-// event for the lead, through the same sender the website already uses (services/integrations/metaCapiService).
-// Prajwal's nurture kit does this through Zernio; ours goes straight to Meta with the pixel we already have.
+// event for the lead, THROUGH ZERNIO (POST /v1/events), as Prajwal's nurture kit does: services/propertyFunnel/zernioEvents.js.
+// (Prajwal's decision, 27 Nov 2026. An earlier version sent straight to Meta with metaCapiService.)
 //
 //   - sent once: a stage already sent is never sent again (the event id is stable, so Meta dedupes a retry too)
 //   - Undo only unmarks it in our records; Meta keeps what it got
 //   - a failed send is saved as failed and sent again on the next press
-//   - META_TEST_EVENT_CODE (when set) makes Meta file the events as tests, as for every other event we send
+//   - no test code by default: events count in reporting. A deliberate test passes its own `send` that adds testCode.
 
 const mongoose = require("mongoose");
 const PfLeadStage = require("../../model/propertyFunnel/pfLeadStageModel");
@@ -16,17 +16,16 @@ const PropertyLead = require("../../model/leads/propertyLeadModel");
 const FacebookFormLead = require("../../model/leads/facebookFormLeadModel");
 const GeorgiaStLead = require("../../model/leads/georgiaStLeadModel");
 const RensselaerAveLead = require("../../model/leads/rensselaerAveLeadModel");
-const { sendEvent } = require("../integrations/metaCapiService");
+const { buildStageEvent, sendEvents } = require("./zernioEvents");
 const { InputError } = require("./workService");
 
 const BUTTONS = { qualified: "QualifiedLead", registered: "CompleteRegistration", bid: "BidPlaced", won: "Purchase" };
-const SITE = "https://www.vihara.ai";
 
 /** The lead behind a lead id (the page's ids are Mongo ids from any of the four lead collections). */
 async function findLead(leadId) {
   if (!mongoose.isValidObjectId(leadId)) return null;
   for (const Model of [PropertyLead, FacebookFormLead, GeorgiaStLead, RensselaerAveLead]) {
-    const l = await Model.findById(leadId).select("email phone phoneNormalized propertySlug toorak").lean();
+    const l = await Model.findById(leadId).select("fullName email phone phoneNormalized firstTouch").lean();
     if (l) return l;
   }
   return null;
@@ -45,7 +44,7 @@ const stagesByLead = (rows) => {
 };
 
 /** body: { stage: "qualified" | "registered" | "bid" | "won", value?: USD (won only), undo?: true } */
-async function setStage(leadId, body, by, send = sendEvent) {
+async function setStage(leadId, body, by, send = (event) => sendEvents([event])) {
   const stage = BUTTONS[body.stage];
   if (!stage) throw new InputError("stage must be qualified, registered, bid or won");
   const undo = body.undo === true;
@@ -67,21 +66,19 @@ async function setStage(leadId, body, by, send = sendEvent) {
     return out(r, true);
   }
 
-  const eventId = cur ? cur.eventId : `pf-${leadId}-${stage}`;
+  const eventId = cur ? cur.eventId : `${leadId}_${stage}`; // the kit's id rule: <leadId>_<EventName>
+  const at = cur ? cur.at : new Date();
   await PfLeadStage.updateOne(
     { leadId, stage },
-    { $set: { at: cur ? cur.at : new Date(), setBy: by || null, value: stage === "Purchase" ? value : null, metaStatus: "pending", metaError: null, undoneAt: null }, $setOnInsert: { eventId } },
+    { $set: { at, setBy: by || null, value: stage === "Purchase" ? value : null, metaStatus: "pending", metaError: null, undoneAt: null }, $setOnInsert: { eventId } },
     { upsert: true },
   );
-  const slug = lead.propertySlug || (lead.toorak && lead.toorak.propertySlug) || null;
-  const sent = await send({
-    eventName: stage,
-    eventId,
-    eventSourceUrl: slug ? `${SITE}/listing/${slug}` : SITE,
-    userData: { email: lead.email, phone: lead.phoneNormalized || lead.phone },
-    customData: stage === "Purchase" ? { value, currency: "USD" } : {},
-    mirror: false, // the website's "also count as Lead" copy of CompleteRegistration is for sign-ups, not for this button
-  });
+  let sent;
+  try {
+    sent = await send(buildStageEvent({ id: leadId, ...lead, phone: lead.phoneNormalized || lead.phone }, stage, { at, value }));
+  } catch (e) {
+    sent = { success: false, error: e.message }; // e.g. older than 7 days
+  }
   const r = await PfLeadStage.findOneAndUpdate(
     { leadId, stage },
     { $set: sent.success ? { metaStatus: "sent", metaError: null } : { metaStatus: "failed", metaError: String(sent.error || "Meta did not accept it").slice(0, 300) } },
