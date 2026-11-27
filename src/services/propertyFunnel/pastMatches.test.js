@@ -96,3 +96,20 @@ test("the page rows: their own home is not a past match; contact columns stay un
   assert.deepEqual([r.emailedAt, r.textedAt, r.calledAt, r.respondedAt, r.registeredAt], [null, null, null, null, null]);
   assert.deepEqual([r.optedOut, r.owner, r.phone], [true, "Preetham", "(310) 555-0100"]);
 });
+
+test("a state read off the home they came for says so in the reasons, and never reads as 'in MD'", () => {
+  const [m] = matchLead(lead({ states: ["MD"], stateFromHome: true }), [home()], { now: NOW });
+  assert.ok(m.reasons.includes("state from the home they came for"));
+  assert.ok(!m.reasons.some((r) => /^in [A-Z]{2}$/.test(r)));
+});
+
+test("property-page leads: state from their home, quoted price is not a budget; a form that gave a state and budget wins", () => {
+  const { answersFromProfile } = require("./pastMatches");
+  const a = answersFromProfile({ leadType: "property", locations: [{ state: "CA" }], budget: { min: null, max: 115000 }, buyerType: "owner" });
+  assert.deepEqual([a.states, a.stateFromHome, a.budgetMax], [["CA"], true, null]);
+  const people = mergePeople([
+    { leadId: "1", name: "Sam", phone: "3105550100", email: "s@x.com", createdAt: "2026-11-20T00:00:00Z", entryPropertyIds: ["a"], answers: a },
+    { leadId: "2", name: "Sam", phone: "3105550100", email: "s@x.com", createdAt: "2026-10-01T00:00:00Z", entryPropertyIds: [], answers: { states: ["MD"], budgetMax: 200000 } },
+  ]);
+  assert.deepEqual([people[0].answers.states, !!people[0].answers.stateFromHome, people[0].answers.budgetMax], [["MD"], false, 200000]);
+});

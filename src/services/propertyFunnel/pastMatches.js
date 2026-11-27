@@ -21,6 +21,8 @@ const isOpen = (p, now) => (p.status === "upcoming" || p.status === "live") && (
 /**
  * @param lead {key, entryPropertyIds[], answers:{states[], budgetMax, purpose, pay, request:{types,bedsMin}, interestedIn[]}}
  *   states: every state they said they buy in (the kit has one; our buy-box forms allow several). [] = not asked.
+ *   stateFromHome: true when `states` is not something they told us but the state of the home they came in from
+ *     (property-page and finder leads). Agreed with Prajwal 27 Nov 2026.
  * @param properties [{id, state, type, beds, startingBid, marketEstimate, rentEstimate, occupancy, financeability, saleStart, saleEnd, status}]
  * @returns matches best first: {propertyId, rank, score, origin, reasons, flags}. [] = nothing fits yet.
  */
@@ -57,7 +59,11 @@ function matchLead(lead, properties, { now, adPropertyIds = [], limit } = {}) {
     if (isEntry) { score += 100; reasons.push("came from this home"); }
     if (isPicked && !isEntry) { score += 90; reasons.push("ticked this home as one they're interested in"); }
     if (isAd) { score += 80; reasons.push("the ad they answered was about this home"); }
-    if (states.includes(p.state)) { score += 15; reasons.push(`in ${p.state}`); }
+    if (states.includes(p.state)) {
+      score += 15;
+      // A state read off the home they came for is not a state they told us, so the page must not say "in MD" (that wording makes a Strong fit).
+      reasons.push(a.stateFromHome ? "state from the home they came for" : `in ${p.state}`);
+    }
 
     if (a.budgetMax != null && p.startingBid) {
       const ratio = p.startingBid / a.budgetMax;
@@ -130,13 +136,17 @@ function answersFromMetaForm(fields = {}) {
 }
 
 /** The Buyer Match profile (services/buyerMatch/profiles.js) → the kit's answers. */
+const FROM_A_HOME = new Set(["property", "georgiaSt", "rensselaerAve"]); // their only "location" is the home's own page
 function answersFromProfile(l) {
+  const fromHome = FROM_A_HOME.has(l.leadType);
   const states = [...new Set((l.locations || []).map((x) => x.state).filter(Boolean))];
   // Buyer types are folded the same way Buyer Match folds them; the kit's finder asked "purpose" directly, our forms ask buyer type.
   const purpose = { owner: "live_in", flipper: "fix_flip", investor: "rental" }[l.buyerType] || null;
   return {
     states,
-    budgetMax: l.budget && l.budget.max != null ? l.budget.max : null,
+    stateFromHome: fromHome && states.length > 0,
+    // A price they quoted on a property page is not a budget (Prajwal): skip the budget check for these leads.
+    budgetMax: !fromHome && l.budget && l.budget.max != null ? l.budget.max : null,
     purpose,
     request: l.request && (l.request.types?.length || l.request.bedsMin)
       ? { types: l.request.types || [], bedsMin: l.request.bedsMin || null }
@@ -168,7 +178,11 @@ function mergePeople(rows) {
     if (r.adId && !p.adIds.includes(r.adId)) p.adIds.push(r.adId);
     const A = r.answers || {};
     for (const k of ["budgetMax", "purpose", "pay", "request"]) if (p.answers[k] == null && A[k] != null) p.answers[k] = A[k];
-    if (!(p.answers.states || []).length && (A.states || []).length) p.answers.states = A.states;
+    // A state they told us (Meta form, finder, buy box) beats one read off a home, whichever form came first.
+    if ((A.states || []).length && (!(p.answers.states || []).length || (p.answers.stateFromHome && !A.stateFromHome))) {
+      p.answers.states = A.states;
+      p.answers.stateFromHome = !!A.stateFromHome;
+    }
     if (!p.buyerTypeText && r.buyerTypeText) p.buyerTypeText = r.buyerTypeText;
     if (!p.locationText && r.locationText) p.locationText = r.locationText;
   }
@@ -199,7 +213,7 @@ function buildPastMatchRows(people, properties, { now, adProps = new Map(), opte
         emailedAt: null, textedAt: null, calledAt: null, respondedAt: null, registeredAt: null,
         optedOut: optedOut.has(person.key),
         owner: person.leadIds.map((id) => ownerByLead.get(id)).find(Boolean) || null,
-        answers: { purpose: a.purpose || null, budgetMax: a.budgetMax ?? null, pay: a.pay || null, timeline: null, state: (a.states || [])[0] || null },
+        answers: { purpose: a.purpose || null, budgetMax: a.budgetMax ?? null, pay: a.pay || null, timeline: null, state: a.stateFromHome ? null : (a.states || [])[0] || null },
       });
     }
   }
