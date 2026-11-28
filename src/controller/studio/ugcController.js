@@ -22,13 +22,13 @@ async function nameOf(user) {
   return profile?.name || user.name || user.email;
 }
 
-const FIELDS = ["ugcId", "name", "propertyId", "requestedByName", "buyer", "kind", "idea", "seconds", "outfit", "button", "state", "script", "problems", "edits", "scriptApproved", "storyboardApproved", "engines", "parts", "failed", "rooms", "cut", "decision", "scriptSeconds", "price", "unchecked", "usablePhotos", "priceChange", "spent", "error", "notice", "notes", "updatedAt", "createdAt"];
+const FIELDS = ["ugcId", "name", "propertyId", "requestedByName", "buyer", "kind", "idea", "seconds", "outfit", "button", "state", "script", "problems", "edits", "scriptApproved", "storyboardApproved", "engines", "parts", "failed", "rooms", "cut", "decision", "scriptSeconds", "price", "photoChoices", "unchecked", "usablePhotos", "priceChange", "spent", "error", "notice", "notes", "updatedAt", "createdAt"];
 
 const ugcView = async (u) => {
   const urls = Object.fromEntries(await Promise.all(Object.entries(u.media ?? {}).map(async ([slot, m]) => [slot, await viewUrl(m.key)])));
   const pending = (u.commands ?? []).filter((x) => !x.doneAt).map((x) => ({ type: x.type, at: x.at, ...(x.data?.ref ? { ref: x.data.ref } : {}), ...(x.data?.line ? { line: x.data.line } : {}) }));
   const view = Object.fromEntries(FIELDS.map((k) => [k, u[k] ?? null]));
-  return { ...view, problems: u.problems ?? [], edits: u.edits ?? [], engines: u.engines ?? {}, parts: u.parts ?? [], failed: u.failed ?? [], rooms: u.rooms ?? [], unchecked: u.unchecked ?? [], usablePhotos: u.usablePhotos ?? 0, priceChange: u.priceChange ?? [], notes: u.notes ?? [], spent: u.spent ?? 0, limit: u.limit ?? s.UGC_LIMIT_USD, urls, pending };
+  return { ...view, problems: u.problems ?? [], edits: u.edits ?? [], engines: u.engines ?? {}, parts: u.parts ?? [], failed: u.failed ?? [], rooms: u.rooms ?? [], photoChoices: u.photoChoices ?? [], unchecked: u.unchecked ?? [], usablePhotos: u.usablePhotos ?? 0, priceChange: u.priceChange ?? [], notes: u.notes ?? [], spent: u.spent ?? 0, limit: u.limit ?? s.UGC_LIMIT_USD, urls, pending };
 };
 
 /** GET /api/v1/studio/ugc - the editor's UGC videos, newest first (an admin sees all), the properties to start from, and Maya's outfits. */
@@ -87,6 +87,7 @@ const engineForUgc = ugcStep(s.engineCommand);
 const makeForUgc = ugcStep(s.makeCommand);
 const clipForUgc = ugcStep(s.clipCommand);
 const remakeForUgc = ugcStep(s.remakeCommand);
+const shotForUgc = ugcStep(s.shotCommand);
 const buildForUgc = ugcStep(s.buildCommand);
 const cutForUgc = ugcStep(s.cutCommand);
 const photosForUgc = ugcStep(s.photosCommand);
@@ -156,4 +157,4 @@ const confirmUgcFile = catchAsyncError(async (req, res, next) => {
   res.status(200).json({ success: true });
 });
 
-module.exports = { listUgc, startUgc, linesForUgc, approveScriptForUgc, pictureForUgc, furnishForUgc, roomsForUgc, approveStoryboardForUgc, engineForUgc, makeForUgc, clipForUgc, remakeForUgc, buildForUgc, cutForUgc, photosForUgc, priceForUgc, retryForUgc, viewForUgc, pollUgc, ugcFileLink, confirmUgcFile };
+module.exports = { listUgc, startUgc, linesForUgc, approveScriptForUgc, pictureForUgc, furnishForUgc, roomsForUgc, approveStoryboardForUgc, engineForUgc, makeForUgc, clipForUgc, remakeForUgc, shotForUgc, buildForUgc, cutForUgc, photosForUgc, priceForUgc, retryForUgc, viewForUgc, pollUgc, ugcFileLink, confirmUgcFile };

@@ -111,6 +111,7 @@ router.post("/ugc/:id/engine", ugc.engineForUgc);
 router.post("/ugc/:id/make", ugc.makeForUgc);
 router.post("/ugc/:id/clip", ugc.clipForUgc);
 router.post("/ugc/:id/remake", ugc.remakeForUgc);
+router.post("/ugc/:id/shot", ugc.shotForUgc);
 router.post("/ugc/:id/build", ugc.buildForUgc);
 router.post("/ugc/:id/cut", ugc.cutForUgc);
 router.post("/ugc/:id/photos", ugc.photosForUgc);

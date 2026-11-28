@@ -12,7 +12,7 @@ const commandSchema = new mongoose.Schema(
   {
     type: {
       type: String,
-      enum: ["open", "view", "retry", "lines", "approve-script", "picture", "furnish", "rooms", "approve-storyboard", "engine", "make", "clip", "remake", "build", "cut", "photos", "price"],
+      enum: ["open", "view", "retry", "lines", "approve-script", "picture", "furnish", "rooms", "approve-storyboard", "engine", "make", "clip", "remake", "shot", "build", "cut", "photos", "price"],
       required: true,
     },
     data: { type: mongoose.Schema.Types.Mixed, default: undefined },
@@ -55,6 +55,8 @@ const ugcSchema = new mongoose.Schema(
     decision: { type: mongoose.Schema.Types.Mixed, default: null },
     scriptSeconds: { type: Number, default: null },
     price: { type: mongoose.Schema.Types.Mixed, default: null },
+    // The photos a sent-back shot may be changed to ("Change this shot").
+    photoChoices: { type: [mongoose.Schema.Types.Mixed], default: [] },
     // The property's photos nobody has checked yet (D-056) and its new price waiting for a person (D-058).
     unchecked: { type: [mongoose.Schema.Types.Mixed], default: [] },
     usablePhotos: { type: Number, default: 0 },

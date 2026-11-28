@@ -84,11 +84,22 @@ test("Gate B: each new clip is approved or sent back in the editor's words; only
   assert.throws(() => s.clipCommand(c(), { ref: "explain/voice", decision: "approve" }), /not a new clip/);
   assert.throws(() => s.clipCommand(c({ commands: [{ type: "clip", doneAt: null, data: { ref: "hook/talk" } }] }), { ref: "hook/talk", decision: "approve" }), /still being saved/);
   assert.throws(() => s.remakeCommand(c(), { ref: "hook/talk" }), /Send hook\/talk back first/);
-  assert.throws(() => s.remakeCommand(c(), { ref: "explain/s1" }), /another photo or move/);
+  assert.throws(() => s.remakeCommand(c(), { ref: "explain/s1" }), /Change this shot/);
   assert.deepEqual(s.remakeCommand(c({ parts: [part("hook/talk", { decision: { state: "rejected" } })] }), { ref: "hook/talk" }).command, { type: "remake", data: { ref: "hook/talk" } });
   assert.throws(() => s.buildCommand(c()), /Approve every new clip first/);
   assert.throws(() => s.buildCommand(c({ parts: [part("hook/talk", { made: false })] })), /Not made yet/);
   assert.deepEqual(s.buildCommand(c({ parts: [part("hook/talk", { decision: { state: "approved" } })] })).command, { type: "build" });
+});
+
+test("Change this shot: a sent-back property shot gets another photo and move from those shown", () => {
+  const c = (over = {}) => ugc({ state: "clips", photoChoices: [{ id: "img-01" }, { id: "img-03" }], parts: [part("explain/s1", { kind: "shot", invents: true, decision: { state: "rejected" } }), part("hook/talk", { decision: { state: "rejected" } }), part("tour/s1", { kind: "shot" })], ...over });
+  assert.deepEqual(s.shotCommand(c(), { ref: "explain/s1", photo: "img-01", move: "dolly-in" }).command, { type: "shot", data: { ref: "explain/s1", photo: "img-01", move: "dolly-in" } });
+  assert.throws(() => s.shotCommand(c(), { ref: "tour/s1", photo: "img-01", move: "push" }), /Send tour\/s1 back first/);
+  assert.throws(() => s.shotCommand(c(), { ref: "hook/talk", photo: "img-01", move: "push" }), /not a property shot/);
+  assert.throws(() => s.shotCommand(c(), { ref: "explain/s1", photo: "img-99", move: "push" }), /photos shown/);
+  assert.throws(() => s.shotCommand(c(), { ref: "explain/s1", photo: "img-01", move: "zoom" }), /camera move/);
+  assert.throws(() => s.shotCommand(c({ commands: [{ type: "shot", doneAt: null, data: { ref: "explain/s1" } }] }), { ref: "explain/s1", photo: "img-01", move: "push" }), /already being changed/);
+  assert.deepEqual(s.cleanUgcUpdate({ ugcId: "1795000000.000001", state: "clips", photoChoices: [{ id: "img-01", slot: "photo-img-01", file: "/srv/x" }] }).fields.photoChoices, [{ id: "img-01", slot: "photo-img-01" }]);
 });
 
 test("the cut is approved, sent back with words, or rejected; a final decision stays", () => {

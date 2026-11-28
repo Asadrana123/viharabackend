@@ -269,8 +269,27 @@ function remakeCommand(u, body) {
   const p = partOf(u, body?.ref);
   if (!p.gate || !p.made) throw new Error(`${p.ref} is not a made clip of this video.`);
   if (p.decision?.state !== "rejected") throw new Error(`Send ${p.ref} back first, in your words, before it is made again.`);
-  if (p.kind === "shot") throw new Error("A property shot is made again by choosing another photo or move for it in the script, so the clip you sent back is never used.");
+  if (p.kind === "shot") throw new Error("A property shot is made again by changing it: choose another photo or camera move with Change this shot.");
   return { command: { type: "remake", data: { ref: p.ref } }, state: u.state };
+}
+
+const MOVES = ["dolly-in", "dolly-out", "push", "drone-rise"];
+
+/**
+ * "Change this shot": a property shot the editor sent back gets another photo and camera move (Adarsh Raut,
+ * 2026-11-28, after a drone rise gave the El Paso house a roof it does not have). The next Make makes only it.
+ */
+function shotCommand(u, body) {
+  inState(u, ["clips", "review"], "A shot is changed once the clips are made.");
+  const p = partOf(u, body?.ref);
+  if (p.kind !== "shot") throw new Error(`${p.ref} is not a property shot. Only a property shot is changed this way.`);
+  if (p.decision?.state !== "rejected") throw new Error(`Send ${p.ref} back first, in your words, before you change it.`);
+  if (openSteps(u, ["shot"]).some((s) => s.data?.ref === p.ref)) throw new Error(`${p.ref} is already being changed. Wait for it.`);
+  const photo = String(body?.photo ?? "");
+  if (!(u.photoChoices ?? []).some((x) => x.id === photo)) throw new Error("Choose one of the property's photos shown.");
+  const move = String(body?.move ?? "");
+  if (!MOVES.includes(move)) throw new Error("Choose a camera move: dolly in, dolly out, slow push or drone rise.");
+  return { command: { type: "shot", data: { ref: p.ref, photo, move } }, state: u.state };
 }
 
 /** The cut, once every part is made and every new clip approved. */
@@ -402,6 +421,7 @@ function cleanUgcUpdate(x) {
   else if (x.price && typeof x.price === "object") f.price = { left: Number(x.price.left) || 0, spent: Number(x.price.spent) || 0, limit: Number(x.price.limit) || UGC_LIMIT_USD };
   if (has("spent")) f.spent = Number(x.spent) || 0;
   if (has("limit")) f.limit = Number(x.limit) || UGC_LIMIT_USD;
+  if (Array.isArray(x.photoChoices)) f.photoChoices = x.photoChoices.slice(0, 40).map((p) => ({ id: clip(p?.id, 40), slot: slotOrNull(p?.slot) }));
   if (Array.isArray(x.unchecked)) f.unchecked = x.unchecked.slice(0, 60).map((p) => ({ id: clip(p?.id, 40), slot: slotOrNull(p?.slot) }));
   if (has("usablePhotos")) f.usablePhotos = Number(x.usablePhotos) || 0;
   if (Array.isArray(x.priceChange)) f.priceChange = x.priceChange.slice(0, 10).map((p) => ({ label: clip(p?.label, 80), factId: clip(p?.factId, 80), from: clip(p?.from, 80), to: clip(p?.to, 80) }));
@@ -440,6 +460,7 @@ module.exports = {
   makeCommand,
   clipCommand,
   remakeCommand,
+  shotCommand,
   buildCommand,
   cutCommand,
   photosCommand,
