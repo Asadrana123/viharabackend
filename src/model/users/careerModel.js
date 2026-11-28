@@ -4,6 +4,7 @@ const {
   isTechnicalRole,
   isMarketingRole,
   isPortfolioRequired,
+  isIntroVideoRequired,
 } = require("../../config/careerRoles");
 
 const careerApplicationSchema = new mongoose.Schema(
@@ -50,6 +51,25 @@ const careerApplicationSchema = new mongoose.Schema(
       type: String,
       required: [true, "Resume link is required"],
       trim: true,
+    },
+    // Product Marketing Manager: link to a short intro video (Loom/YouTube/Drive)
+    // and 2-3 work samples with the result each drove
+    introVideoUrl: {
+      type: String,
+      trim: true,
+      default: "",
+      required: [
+        function () { return isIntroVideoRequired(this.role); },
+        "Intro video link is required",
+      ],
+    },
+    workSamples: {
+      type: String,
+      default: "",
+      required: [
+        function () { return isIntroVideoRequired(this.role); },
+        "Work samples are required",
+      ],
     },
     // Common questions
     technicalSkills: {
