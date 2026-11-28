@@ -102,6 +102,16 @@ test("Change this shot: a sent-back property shot gets another photo and move fr
   assert.deepEqual(s.cleanUgcUpdate({ ugcId: "1795000000.000001", state: "clips", photoChoices: [{ id: "img-01", slot: "photo-img-01", file: "/srv/x" }] }).fields.photoChoices, [{ id: "img-01", slot: "photo-img-01" }]);
 });
 
+test("layers for Premiere come from a cut that exists, one request at a time", () => {
+  const r = (over = {}) => ugc({ state: "review", cut: { seconds: 18 }, ...over });
+  assert.deepEqual(s.layersCommand(r()).command, { type: "layers" });
+  assert.throws(() => s.layersCommand(r({ state: "clips" })), /put together/);
+  assert.throws(() => s.layersCommand(r({ cut: null })), /put together/);
+  assert.throws(() => s.layersCommand(r({ commands: [{ type: "layers", doneAt: null }] })), /layers for Premiere are being made/);
+  assert.equal(s.cleanUgcSlot("layers"), "layers");
+  assert.deepEqual(s.cleanUgcUpdate({ ugcId: "1795000000.000001", state: "review", layers: { bytes: 3, files: 9, cutAt: "t1", by: "Adarsh", file: "/srv/x.zip" } }).fields.layers, { bytes: 3, files: 9, cutAt: "t1", by: "Adarsh" });
+});
+
 test("the cut is approved, sent back with words, or rejected; a final decision stays", () => {
   const r = (over = {}) => ugc({ state: "review", cut: { seconds: 19.8 }, ...over });
   assert.deepEqual(s.cutCommand(r(), { decision: "approve" }).command, { type: "cut", data: { decision: "approve" } });
