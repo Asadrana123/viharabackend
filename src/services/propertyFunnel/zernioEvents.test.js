@@ -76,3 +76,15 @@ test("real country from the phone; Meta lead id, browser ids, IP and user agent 
   assert.equal(e.actionSource, "system_generated");
   assert.equal("platformData" in buildStageEvent(lead, "QualifiedLead", { at: NOW, now: NOW }), false);
 });
+
+test("ZERNIO_TEST_CODE (staging) becomes the test code; unset means real events", async () => {
+  process.env.META_PIXEL_ID = "999"; process.env.ZERNIO_PROFILE_ID = "prof1"; process.env.ZERNIO_ADS_ACCOUNT_ID = "acct1"; process.env.ZERNIO_API_KEY = "k";
+  const bodies = [];
+  const ok = async (m, path, o) => { bodies.push(o.data); return { eventsReceived: 1, destinations: [{ eventsSent: 1, eventsFailed: 0 }] }; };
+  const ev = buildStageEvent(lead, "QualifiedLead", { at: NOW, now: NOW });
+  process.env.ZERNIO_TEST_CODE = "TESTSTAGING";
+  try { await sendEvents([ev], { request: ok }); } finally { delete process.env.ZERNIO_TEST_CODE; }
+  await sendEvents([ev], { request: ok });
+  assert.equal(bodies[0].testCode, "TESTSTAGING");
+  assert.equal("testCode" in bodies[1], false);
+});

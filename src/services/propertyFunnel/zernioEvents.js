@@ -5,8 +5,8 @@
 // Prajwal's decision, 27 Nov 2026: stage events go through Zernio, not straight to Meta.
 //
 //   event id  = "<leadId>_<EventName>" (kit rule): a retry or a second press never counts twice in Meta
-//   testCode  = Meta Events Manager → Test Events code. NEVER set by default: only a deliberate test passes it,
-//               and a test event doesn't count in reporting. Leave it out so real events count.
+//   testCode  = Meta Events Manager → Test Events code. Only from the ZERNIO_TEST_CODE env var (staging) or a deliberate
+//               test; leave the variable out on production. A test event doesn't count in reporting.
 const zernio = require("../adsLoop/zernioClient");
 const { getAdsLoopConfig } = require("../../config/adsLoop/adsLoopConfig");
 
@@ -104,9 +104,10 @@ function failureOf(answer) {
 
 /**
  * Sends events through Zernio. Returns { success, error?, answer }. Never throws.
- * @param opts.testCode  Meta test code (omit for real events)
+ * @param opts.testCode  Meta test code (omit for real events). Defaults to the ZERNIO_TEST_CODE env var, which is set
+ *                       on STAGING only (Prajwal, 28 Nov 2026) so staging events go to Test Events, not the live Pixel data.
  */
-async function sendEvents(events, { testCode, request = zernio.request } = {}) {
+async function sendEvents(events, { testCode = process.env.ZERNIO_TEST_CODE, request = zernio.request } = {}) {
   try {
     const cfg = getAdsLoopConfig();
     const pixelId = process.env.META_PIXEL_ID;
