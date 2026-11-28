@@ -57,6 +57,25 @@ const cleanTouch = (t, keys = TOUCH_KEYS) => {
   return out;
 };
 
+/**
+ * What Meta needs to match a website / deal-form lead later, saved at submit time and sent with every stage event
+ * (Prajwal, 28 Nov 2026): fbp (_fbp cookie), fbc (_fbc cookie, else built from the first touch's fbclid),
+ * the visitor's IP and user agent. The browser sends fbp / fbc in the body (the API is on another domain, so the
+ * cookies don't come with the request); IP and user agent come from the request.
+ */
+const trackingFrom = (req, firstTouch) => {
+  const body = req.body || {};
+  const fbclid = firstTouch && firstTouch.fbclid;
+  const ts = firstTouch && firstTouch.ts ? new Date(firstTouch.ts).getTime() : null;
+  const built = fbclid && ts ? `fb.1.${ts}.${fbclid}` : "";
+  return {
+    fbp: str(body.fbp, 200),
+    fbc: str(body.fbc, 500) || built,
+    clientIp: realClientIp(req) || "",
+    clientUserAgent: str(req.headers && req.headers["user-agent"], 500),
+  };
+};
+
 /** First/last touch from the payload. Storage-blocked browsers send no first touch → use last. */
 const touchesFrom = (body, now = new Date(), keys = TOUCH_KEYS) => {
   const lastTouch = cleanTouch(body.last_touch, keys) || { utm_source: "direct", ts: now };
@@ -261,6 +280,7 @@ module.exports = {
   tolerance,
   marketList,
   touchesFrom,
+  trackingFrom,
   needsFinancingFrom,
   LOAN_TYPES,
   loanTypeFrom,

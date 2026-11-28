@@ -23,6 +23,18 @@ function toE164(phone) {
   return undefined;
 }
 
+// Calling code → ISO country, for the codes our buyers use. +1 is US (Canada shares it: no way to tell from the number).
+const CALLING_CODES = { "1": "us", "44": "gb", "91": "in", "52": "mx", "61": "au", "49": "de", "33": "fr", "34": "es", "39": "it", "55": "br", "86": "cn", "81": "jp", "971": "ae", "65": "sg", "92": "pk", "234": "ng", "27": "za", "63": "ph", "880": "bd", "94": "lk", "977": "np" };
+
+/** The lead's real country (ISO, lower case) from their phone's country code. A US-style number, or none we can read: "us". */
+function countryOf(phone) {
+  const e = toE164(phone);
+  if (!e) return "us";
+  const digits = e.slice(1);
+  for (const len of [3, 2, 1]) if (CALLING_CODES[digits.slice(0, len)]) return CALLING_CODES[digits.slice(0, len)];
+  return "us";
+}
+
 /** "Jane Q. Doe" → { firstName: "Jane", lastName: "Q. Doe" } */
 function splitName(full) {
   const parts = String(full || "").trim().split(/\s+/).filter(Boolean);
@@ -32,7 +44,9 @@ function splitName(full) {
 /**
  * One stage event, in the shape of the kit's buildEvent. Throws when Meta would refuse it (more than 7 days old,
  * Won / Purchase without a revenue figure).
- * @param lead   {id, fullName, email, phone, firstTouch?}
+ * @param lead   {id, fullName, email, phone, firstTouch?, metaLeadId?, fbp?, fbc?, clientIp?, clientUserAgent?}
+ *               metaLeadId = Meta's lead id of an Instant Form lead: goes as user.leadId (Meta's user_data.lead_id) with
+ *               platformData event_source crm / lead_event_source Vihara, exactly as Prajwal tested in Events Manager.
  * @param name   "QualifiedLead" | "CompleteRegistration" | "BidPlaced" | "Purchase"
  */
 function buildStageEvent(lead, name, { at, now = new Date(), value = null }) {
@@ -41,7 +55,8 @@ function buildStageEvent(lead, name, { at, now = new Date(), value = null }) {
   if (name === "Purchase" && !(typeof value === "number" && value > 0)) throw new Error("Purchase needs Vihara's revenue in USD");
   const touch = lead.firstTouch || {};
   const ts = touch.ts ? new Date(touch.ts).getTime() : null;
-  const fbc = touch.fbclid && ts ? `fb.1.${ts}.${touch.fbclid}` : undefined; // Meta's click id format
+  const fbc = lead.fbc || (touch.fbclid && ts ? `fb.1.${ts}.${touch.fbclid}` : undefined); // Meta's click id format
+  const clickIds = { ...(fbc ? { fbc } : {}), ...(lead.fbp ? { fbp: lead.fbp } : {}) };
   const { firstName, lastName } = splitName(lead.fullName);
   return {
     eventName: name,
@@ -54,9 +69,13 @@ function buildStageEvent(lead, name, { at, now = new Date(), value = null }) {
       email: lead.email || undefined,
       phone: toE164(lead.phone),
       firstName, lastName,
-      country: "us",
-      ...(fbc ? { clickIds: { fbc } } : {}),
+      country: countryOf(lead.phone),
+      ...(lead.metaLeadId ? { leadId: String(lead.metaLeadId) } : {}),
+      ...(Object.keys(clickIds).length ? { clickIds } : {}),
+      ...(lead.clientIp ? { ipAddress: lead.clientIp } : {}),
+      ...(lead.clientUserAgent ? { userAgent: lead.clientUserAgent } : {}),
     },
+    ...(lead.metaLeadId ? { platformData: { event_source: "crm", lead_event_source: "Vihara" } } : {}),
   };
 }
 
@@ -106,4 +125,4 @@ async function sendEvents(events, { testCode, request = zernio.request } = {}) {
   }
 }
 
-module.exports = { toE164, buildStageEvent, sendEvents, failureOf, splitName, profileId };
+module.exports = { toE164, countryOf, buildStageEvent, sendEvents, failureOf, splitName, profileId };

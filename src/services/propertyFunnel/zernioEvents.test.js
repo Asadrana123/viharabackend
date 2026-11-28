@@ -60,3 +60,19 @@ test("phones: a +country code is kept (an Indian number stays +91), US numbers g
   assert.equal(toE164("12345"), undefined);
   assert.equal(toE164(null), undefined);
 });
+
+test("real country from the phone; Meta lead id, browser ids, IP and user agent go on the event", () => {
+  const { countryOf } = require("./zernioEvents");
+  assert.equal(countryOf("+919503359940"), "in");
+  assert.equal(countryOf("(415) 555-0100"), "us");
+  assert.equal(countryOf(""), "us");
+  const e = buildStageEvent({ ...lead, phone: "+919503359940", metaLeadId: "2585229021952512", fbp: "fb.1.1.2", fbc: "fb.1.1.3", clientIp: "1.2.3.4", clientUserAgent: "UA" }, "QualifiedLead", { at: NOW, now: NOW });
+  assert.equal(e.user.country, "in");
+  assert.equal(e.user.leadId, "2585229021952512");
+  assert.deepEqual(e.user.clickIds, { fbc: "fb.1.1.3", fbp: "fb.1.1.2" });
+  assert.equal(e.user.ipAddress, "1.2.3.4");
+  assert.equal(e.user.userAgent, "UA");
+  assert.deepEqual(e.platformData, { event_source: "crm", lead_event_source: "Vihara" });
+  assert.equal(e.actionSource, "system_generated");
+  assert.equal("platformData" in buildStageEvent(lead, "QualifiedLead", { at: NOW, now: NOW }), false);
+});

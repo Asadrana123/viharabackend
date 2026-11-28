@@ -25,8 +25,13 @@ const BUTTONS = { qualified: "QualifiedLead", registered: "CompleteRegistration"
 async function findLead(leadId) {
   if (!mongoose.isValidObjectId(leadId)) return null;
   for (const Model of [PropertyLead, FacebookFormLead, GeorgiaStLead, RensselaerAveLead]) {
-    const l = await Model.findById(leadId).select("fullName email phone phoneNormalized firstTouch").lean();
-    if (l) return l;
+    const l = await Model.findById(leadId).select("fullName email phone phoneNormalized firstTouch fbp fbc clientIp clientUserAgent leadgenIds formSubmissions").lean();
+    if (!l) continue;
+    // Instant Form leads: Meta's own lead id (the latest submission's), sent as lead_id on every stage event.
+    const subs = Array.isArray(l.formSubmissions) ? l.formSubmissions : [];
+    const metaLeadId = (subs.length && subs[subs.length - 1].leadgenId) || (l.leadgenIds || []).slice(-1)[0] || null;
+    const { formSubmissions, leadgenIds, ...rest } = l;
+    return { ...rest, metaLeadId };
   }
   return null;
 }

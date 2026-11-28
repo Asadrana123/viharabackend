@@ -290,7 +290,7 @@ const registerNewDealsLead = catchAsyncError(async (req, res, next) => {
     updated = true;
   } else {
     try {
-      lead = await NewDealsLead.create({ ...fields, ...requestFor(null), firstTouch });
+      lead = await NewDealsLead.create({ ...fields, ...requestFor(null), firstTouch, clientIp: clientIp(req) || "", clientUserAgent: str(req.headers["user-agent"], 500) });
     } catch (err) {
       if (!(err && err.code === 11000)) throw err;
       const doc = await NewDealsLead.findOne({ email });

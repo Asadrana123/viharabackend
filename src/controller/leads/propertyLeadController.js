@@ -24,7 +24,7 @@ const { notifyNewLead } = require("../../services/shared/slackService");
 const { onPropertyLeadSignup } = require("../../services/propertyEmail/propertyEmailService");
 const { auctionPageUrl, listingPageUrl } = require("../../config/siteUrls");
 const {
-  touchesFrom, needsFinancingFrom, needsFinancingLabel, downPaymentFrom,
+  touchesFrom, trackingFrom, needsFinancingFrom, needsFinancingLabel, downPaymentFrom,
   loanTypeFrom, loanTypeOtherFrom, preApprovedFrom, loanLine, loanTypeBrevo, advisorFlags,
 } = require("../../services/leads/buyBox");
 const { maskPhone } = require("../../utils/maskPii");
@@ -149,6 +149,7 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
       source: `auction-${slug}`,
       firstTouch,
       lastTouch,
+      ...trackingFrom(req, firstTouch),
       isQaTest: req.isQaTest === true,
       ...(isDeal && {
         form: "deal",
@@ -408,6 +409,7 @@ const registerForDeals = catchAsyncError(async (req, res, next) => {
         source: `finder-${property.slug}`,
         firstTouch,
         lastTouch,
+        ...trackingFrom(req, firstTouch),
         isQaTest,
       });
       created.push({ lead, property });
