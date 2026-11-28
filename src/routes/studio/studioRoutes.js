@@ -4,6 +4,7 @@ const multer = require("multer");
 const { isAuthenticated, authorizeRoles } = require("../../middleware/auth");
 const c = require("../../controller/studio/studioController");
 const cr = require("../../controller/studio/creativeController");
+const ugc = require("../../controller/studio/ugcController");
 const estimates = require("../../controller/studio/estimateController");
 
 const router = express.Router();
@@ -25,6 +26,10 @@ router.post("/runs/:id/file", c.requireSyncKey, c.confirmFile);
 router.post("/creatives/poll", c.requireSyncKey, cr.pollCreatives);
 router.post("/creatives/:id/file-link", c.requireSyncKey, cr.creativeFileLink);
 router.post("/creatives/:id/file", c.requireSyncKey, cr.confirmCreativeFile);
+// UGC videos made in the Studio (D-084): the Creative OS asks for these on their own route.
+router.post("/ugc/poll", c.requireSyncKey, ugc.pollUgc);
+router.post("/ugc/:id/file-link", c.requireSyncKey, ugc.ugcFileLink);
+router.post("/ugc/:id/file", c.requireSyncKey, ugc.confirmUgcFile);
 
 // Editors and admins.
 router.use(isAuthenticated, authorizeRoles("editor", "admin"));
@@ -93,6 +98,25 @@ router.post("/creatives/:id/photos", cr.photosForCreative);
 router.post("/creatives/:id/price", cr.priceForCreative);
 router.post("/creatives/:id/retry", cr.retryForCreative);
 router.post("/creatives/:id/view", cr.viewForCreative);
+// UGC videos made in the Studio (vihara.ai/studio/ugc, D-084 to D-088).
+router.get("/ugc", ugc.listUgc);
+router.post("/ugc", ugc.startUgc);
+router.post("/ugc/:id/lines", ugc.linesForUgc);
+router.post("/ugc/:id/approve-script", ugc.approveScriptForUgc);
+router.post("/ugc/:id/picture", ugc.pictureForUgc);
+router.post("/ugc/:id/furnish", ugc.furnishForUgc);
+router.post("/ugc/:id/rooms", ugc.roomsForUgc);
+router.post("/ugc/:id/approve-storyboard", ugc.approveStoryboardForUgc);
+router.post("/ugc/:id/engine", ugc.engineForUgc);
+router.post("/ugc/:id/make", ugc.makeForUgc);
+router.post("/ugc/:id/clip", ugc.clipForUgc);
+router.post("/ugc/:id/remake", ugc.remakeForUgc);
+router.post("/ugc/:id/build", ugc.buildForUgc);
+router.post("/ugc/:id/cut", ugc.cutForUgc);
+router.post("/ugc/:id/photos", ugc.photosForUgc);
+router.post("/ugc/:id/price", ugc.priceForUgc);
+router.post("/ugc/:id/retry", ugc.retryForUgc);
+router.post("/ugc/:id/view", ugc.viewForUgc);
 router.get("/problems", c.listProblems);
 router.post("/problems", c.reportProblem);
 router.post("/problems/:id/resolve", authorizeRoles("admin"), c.resolveProblem);
