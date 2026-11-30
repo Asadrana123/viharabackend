@@ -92,12 +92,12 @@ const base = {
   },
 };
 
-test("menu only for /deal leads with MAYA_SPANISH_MENU=on", () => {
+test("menu on for /deal leads by default; MAYA_SPANISH_MENU=off turns it off", () => {
   delete process.env.MAYA_SPANISH_MENU;
-  assert.strictEqual(wantsLanguageMenu({ form: "deal" }), false);
-  process.env.MAYA_SPANISH_MENU = "on";
   assert.strictEqual(wantsLanguageMenu({ form: "deal" }), true);
   assert.strictEqual(wantsLanguageMenu({ form: "" }), false);
+  process.env.MAYA_SPANISH_MENU = "off";
+  assert.strictEqual(wantsLanguageMenu({ form: "deal" }), false);
   delete process.env.MAYA_SPANISH_MENU;
 });
 

@@ -1,7 +1,7 @@
 // services/calling/mayaLanguage.js
 //
 // Maya's "1 for English, 2 for Spanish" (Spanish funnel, Prajwal's PROMPT-spanish-funnel.md, 30 Nov 2026).
-// /deal leads only, and only while MAYA_SPANISH_MENU=on (off by default: turn it on after a test call).
+// /deal leads only. On by default; MAYA_SPANISH_MENU=off turns it off without a code change.
 //
 //   Opening (every call):  "Hi, this is Maya from Vihara. For English, press 1. Para español, oprima 2."
 //   The call STARTS in the lead's form language (lead.language). Keypad presses reach the model as
@@ -15,7 +15,7 @@
 // script in Spanish ("usted", AI disclosure, never a lender, never fees, the advisor is "un asesor de Vihara").
 // The end-of-call report shows which language the call ended in (callLanguageOf → CallLog.callLanguage).
 
-const MENU_ON = () => String(process.env.MAYA_SPANISH_MENU || "").trim().toLowerCase() === "on";
+const MENU_ON = () => String(process.env.MAYA_SPANISH_MENU || "").trim().toLowerCase() !== "off";
 
 // Maya's own voice (the saved assistant's Cartesia voice). Sonic 3.x speaks any supported language with any voice
 // through voice.language, so Spanish Maya is the same voice in Spanish.

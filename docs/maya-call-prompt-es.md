@@ -1,6 +1,6 @@
 # Maya in Spanish: what she says (for review before it goes live)
 
-For Prajwal to check. Code: `src/services/calling/mayaLanguage.js`. It only runs on /deal leads, and only once `MAYA_SPANISH_MENU=on` is set on Render.
+For Prajwal to check. Code: `src/services/calling/mayaLanguage.js`. It runs on every /deal lead's call (setting `MAYA_SPANISH_MENU=off` turns it off).
 
 ## How the call works
 
