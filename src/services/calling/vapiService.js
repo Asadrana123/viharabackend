@@ -32,6 +32,7 @@ const {
   LIVE_LISTINGS_RULES,
 } = require("../../config/voicePromptShared");
 const { buildListingsContext } = require("./listingSearchService");
+const { wantsLanguageMenu, withLanguageMenu } = require("./mayaLanguage");
 
 // Live listings on every call: the findListings tool + a short inventory block.
 // MAYA_LISTINGS_ENABLED=false turns both off without a deploy.
@@ -358,7 +359,20 @@ const buildListingsBlock = (listingTool, listingsContext, systemPrompt = "") => 
   return `${rules}${ctx ? `\n\nLive listings right now (from the database a moment ago):\n${ctx}` : ""}`;
 };
 
+// /deal leads with MAYA_SPANISH_MENU=on: "For English, press 1. Para español, oprima 2." on top (mayaLanguage.js).
 const buildAssistantOverrides = (contact, researchSummary, property, promptConfig, priorContext = "", listingsContext = "") => {
+  const overrides = buildBaseOverrides(contact, researchSummary, property, promptConfig, priorContext, listingsContext);
+  if (!wantsLanguageMenu(contact) || !VAPI_ASSISTANT_ID) return overrides;
+  return withLanguageMenu(overrides, {
+    assistantId: VAPI_ASSISTANT_ID,
+    language: contact.language,
+    fullName: contact.fullName,
+    propertyShort: promptConfig?.propertyShort || "",
+    isFollowUp: !!contact.isFollowUp,
+  });
+};
+
+const buildBaseOverrides = (contact, researchSummary, property, promptConfig, priorContext = "", listingsContext = "") => {
   const overrides = {
     // promptConfig.auctionWindow (live listing dates) → {{auction_*_local}} in
     // THIS caller's timezone.
@@ -465,6 +479,9 @@ const dispatchCall = async (
       propertyId: property && property.id ? property.id : null,
       // Lets the webhook store a booked callback in the caller's own timezone.
       timezone: person.timezone || "",
+      // Spanish funnel: the lead's form language, and whether the call opened with the language menu, so the
+      // end-of-call report can tell which language the call ended in (mayaLanguage.callLanguageOf).
+      ...(person.form === "deal" && { language: person.language === "es" ? "es" : "en", languageMenu: wantsLanguageMenu(person) }),
     };
 
     // Live listings overview + homes that fit this lead's form answers.

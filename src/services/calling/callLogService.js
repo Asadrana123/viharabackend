@@ -5,6 +5,7 @@ const { mapCallLog } = require("./vapiCallsService");
 const { gradeCall } = require("./callGradeService");
 const { recordCallEnded } = require("./callNumberCheck");
 const { notifyNewLead } = require("../shared/slackService");
+const { callLanguageOf } = require("./mayaLanguage");
 
 // VAPI puts the same data in slightly different places depending on version and
 // whether an analysis plan is configured, so read each field from every spot it
@@ -84,6 +85,8 @@ async function notifyIfInterested(saved) {
       source: saved.source || "",
       extraFields: [
         { label: "Call Result", value: "🔥 Interested" },
+        // Spanish funnel: who should take it.
+        saved.callLanguage === "es" ? { label: "Language", value: "🇪🇸 Spanish: give to a Spanish-speaking advisor" } : null,
         { label: "Lead Score", value: view.score },
         view.gradeReason ? { label: "Why", value: view.gradeReason.slice(0, 300) } : null,
         { label: "Duration", value: view.duration },
@@ -137,6 +140,7 @@ async function saveEndOfCallReport(message = {}) {
     startedAt: message.startedAt ? new Date(message.startedAt) : null,
     endedAt: message.endedAt ? new Date(message.endedAt) : null,
     cost: Number.isFinite(message.cost) ? message.cost : 0,
+    callLanguage: callLanguageOf(message),
   };
 
   // No summary from VAPI but we have a transcript → make our own with Claude.

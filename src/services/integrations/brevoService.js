@@ -244,6 +244,8 @@ const buildPropertyLeadAttributes = (lead) => ({
   ...(lead.needsFinancing === "yes" && lead.loanType ? { LOAN_TYPE: lead.loanType } : {}),
   ...(lead.needsFinancing === "yes" && typeof lead.preApproved === "boolean" ? { PRE_APPROVED: lead.preApproved } : {}),
   ...(lead.needsFinancing === "yes" && lead.preApproved === true ? { BUYER_TIER: "hot" } : {}),
+  // /deal form (Spanish funnel): the form's language, "EN" or "ES". Other forms leave it alone.
+  ...(lead.language ? { LANGUAGE: lead.language === "es" ? "ES" : "EN" } : {}),
   ...buildSmsAttributes(lead),
 });
 

@@ -8,6 +8,7 @@ const { DateTime } = require("luxon");
 const { resolvePropertyTimezone } = require("../../utils/resolveTimezone");
 const { advisorFor, isCashOnly, sheetUrl, bookKey, PREAPPROVAL_URL } = require("../../config/dealSheet");
 const { getSiteUrl, listingPageUrl } = require("../../config/siteUrls");
+const { esDate, esTime, esFacts, saleStart } = require("../../config/leadLanguage");
 
 const pos = (n) => (Number.isFinite(Number(n)) && Number(n) > 0 ? Number(n) : null);
 
@@ -199,4 +200,22 @@ function emailParams(sheet, lead) {
   };
 }
 
-module.exports = { buildSheetData, dealFields, hookLine, bookByLabel, bookByDate, saleTimeLabel, emailParams, splitName };
+/**
+ * The Spanish E1's own words (template 296, Spanish /deal leads). Everything shown inside the email in Spanish:
+ * AUCTION_DATE "sáb 6 de dic", AUCTION_TIME "11 a. m. MST", FACT_1..2 "3 rec · 2 baños", "1,180 pies²".
+ * The rest (address, listing link, opening bid, photo, their price) comes from propertyEmailParams as for E1.
+ * FACT_1..3 are always set (empty when there's nothing), so the English `features` never show through.
+ */
+function emailParamsEs(product) {
+  const sale = saleStart(product?.auctionStartDate, resolvePropertyTimezone(product || {}));
+  const [f1, f2, f3] = esFacts(product);
+  return {
+    AUCTION_DATE: sale ? esDate(sale) : undefined,
+    AUCTION_TIME: sale ? esTime(sale) : undefined,
+    FACT_1: f1 || "",
+    FACT_2: f2 || "",
+    FACT_3: f3 || "",
+  };
+}
+
+module.exports = { buildSheetData, dealFields, hookLine, bookByLabel, bookByDate, saleTimeLabel, emailParams, emailParamsEs, splitName };

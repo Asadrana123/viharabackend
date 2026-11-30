@@ -54,6 +54,8 @@ async function placeDealSignupCall(leadId, { unverified = false } = {}) {
     loanTypeOther: lead.loanTypeOther,
     preApproved: lead.preApproved,
     timeline: lead.timeline,
+    form: lead.form,
+    language: lead.language,
   }).catch((e) => console.error(`[deal-call] scheduling failed for lead ${lead._id}:`, e.message));
   return true;
 }

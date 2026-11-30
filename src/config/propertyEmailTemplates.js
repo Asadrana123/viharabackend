@@ -32,6 +32,10 @@ const PROPERTY_EMAIL_TEMPLATES = {
   // The /deal form's deal sheet email ("Backend · Property · E1 v2 Deal sheet", Prajwal 21 Nov 2026). Deal-sheet
   // sends only; everything else stays on E1 (198). While 293 is inactive in Brevo the send falls back to 198.
   E1v2: Number(process.env.DEAL_SHEET_TEMPLATE_ID) || 293,
+  // Spanish /deal leads (lead.language "es", Spanish funnel, Prajwal 30 Nov 2026): "Backend · Property · E1
+  // Confirmation (signup) · ES", the live 198 word for word in Spanish, same params. Sent instead of 293/198; if
+  // Brevo refuses it, the English deal sheet email goes instead so the buyer still gets their sheet.
+  E1es: Number(process.env.DEAL_SHEET_TEMPLATE_ID_ES) || 296,
 };
 
 module.exports = { PROPERTY_EMAIL_TEMPLATES };

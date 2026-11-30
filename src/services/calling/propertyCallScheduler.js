@@ -146,6 +146,9 @@ function callPayload(lead, promptConfig) {
     timeline: TIMELINE_SPOKEN[lead.timeline] || "",
     promptConfig, // { systemPrompt, firstMessage, voicemailMessage, endCallMessage }
     source: `auction-${lead.propertySlug}`,
+    // /deal leads: the form and its language (Maya's 1 English / 2 Spanish menu, mayaLanguage.js).
+    form: lead.form || "",
+    language: lead.language || "en",
   };
 }
 

@@ -12,7 +12,7 @@
 const crypto = require("crypto");
 const PropertyLead = require("../../model/leads/propertyLeadModel");
 const productModel = require("../../model/property/productModel");
-const { buildSheetData, emailParams } = require("./dealSheetData");
+const { buildSheetData, emailParams, emailParamsEs } = require("./dealSheetData");
 const { renderPdf, storePdf, fetchStoredPdf } = require("./dealSheetRender");
 const { sendDealSheetEmail } = require("../propertyEmail/propertyEmailService");
 const { PDF_WAIT_MS } = require("../../config/dealSheet");
@@ -102,6 +102,7 @@ async function emailSheet(leadId, { pdf, dedupKey }) {
     property: product,
     lead,
     params: emailParams(sheet, lead),
+    ...(lead.language === "es" && { paramsEs: emailParamsEs(product) }),
     pdfBase64: (pdf || (await latestPdf(lead)))?.toString("base64") || "",
     dedupKey,
   });

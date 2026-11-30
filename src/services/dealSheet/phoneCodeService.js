@@ -14,6 +14,7 @@ const PhoneCode = require("../../model/leads/phoneCodeModel");
 const PropertyLead = require("../../model/leads/propertyLeadModel");
 const { enqueueOutbound } = require("../vtext/vtextMessageService");
 const { maskPhone } = require("../../utils/maskPii");
+const { leadLanguage } = require("../../config/leadLanguage");
 const {
   CODE_TTL_MS,
   CODE_MAX_ATTEMPTS,
@@ -24,9 +25,23 @@ const {
 const hashCode = (leadId, code) =>
   crypto.createHash("sha256").update(`${leadId}:${code}:${process.env.JWT_SECRET || "deal-sheet"}`).digest("hex");
 
-function textBody({ street, code }) {
+// Spanish leads (lead.language "es", Spanish funnel): Prajwal's wording, "usted". The code rides in the same one text.
+//   "Hola Ana, soy Maya, la asistente de IA de Vihara. Le enviamos por correo la ficha de 8206 Loma Vista Pl.
+//    Su código de Vihara es 482913. Responda STOP para no recibir más mensajes."
+function textBody({ street, code, language = "en", firstName = "" }) {
+  if (language === "es") {
+    const hola = firstName ? `Hola ${firstName}, soy Maya` : "Hola, soy Maya";
+    const base = `${hola}, la asistente de IA de Vihara. Le enviamos por correo la ficha de ${street}.`;
+    return `${base}${code ? ` Su código de Vihara es ${code}.` : ""} Responda STOP para no recibir más mensajes.`;
+  }
   const base = `Vihara: your deal sheet for ${street} is in your email.`;
   return code ? `${base} Your code is ${code}, so Maya can call you. Reply STOP to opt out.` : `${base} Reply STOP to opt out.`;
+}
+
+// The words a text needs from the lead: its language and the first name (capitalised).
+function voiceOf(lead, language) {
+  const first = String(lead?.fullName || "").trim().split(/\s+/)[0] || "";
+  return { language: leadLanguage(language || lead?.language), firstName: first ? first.charAt(0).toUpperCase() + first.slice(1) : "" };
 }
 
 async function sendText(lead, { phone, body, templateKey, propertyId }) {
@@ -53,8 +68,10 @@ async function sendText(lead, { phone, body, templateKey, propertyId }) {
 }
 
 /** The text without a code (Maya box not ticked): the deal sheet is in their email. */
-async function sendSheetNotice(lead, { phone, street, propertyId }) {
-  return sendText(lead, { phone, body: textBody({ street: street || "your home" }), templateKey: "deal-sheet-notice", propertyId });
+async function sendSheetNotice(lead, { phone, street, propertyId, language }) {
+  const v = voiceOf(lead, language);
+  const body = textBody({ street: street || (v.language === "es" ? "su propiedad" : "your home"), ...v });
+  return sendText(lead, { phone, body, templateKey: v.language === "es" ? "deal-sheet-notice-es" : "deal-sheet-notice", propertyId });
 }
 
 /**
@@ -65,9 +82,10 @@ async function sendSheetNotice(lead, { phone, street, propertyId }) {
  * @param {string} o.street   the deal's street, for the text
  * @param {string} [o.existingLeadId]  the number already has a lead for this deal: the code confirms that one
  * @param {*} [o.propertyId]
+ * @param {string} [o.language]  "es" | "en" (defaults to the lead's)
  * @returns {Promise<{ ok: boolean, reason?: string }>}
  */
-async function sendCode(lead, { phone, street, existingLeadId = null, propertyId }) {
+async function sendCode(lead, { phone, street, existingLeadId = null, propertyId, language }) {
   const leadSends = await PhoneCode.countDocuments({ leadId: lead._id });
   if (leadSends >= MAX_SENDS_PER_LEAD) return { ok: false, reason: "limit" };
   const numberSends = await PhoneCode.countDocuments({ phone, createdAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } });
@@ -82,7 +100,9 @@ async function sendCode(lead, { phone, street, existingLeadId = null, propertyId
     expiresAt: new Date(Date.now() + CODE_TTL_MS),
   });
 
-  return sendText(lead, { phone, body: textBody({ street: street || "your home", code }), templateKey: "deal-sheet-code", propertyId });
+  const v = voiceOf(lead, language);
+  const body = textBody({ street: street || (v.language === "es" ? "su propiedad" : "your home"), code, ...v });
+  return sendText(lead, { phone, body, templateKey: v.language === "es" ? "deal-sheet-code-es" : "deal-sheet-code", propertyId });
 }
 
 /**

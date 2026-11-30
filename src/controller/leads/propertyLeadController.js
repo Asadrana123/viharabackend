@@ -31,6 +31,7 @@ const { maskPhone } = require("../../utils/maskPii");
 const { TIMELINES, PURPOSES, isCashOnly, sheetUrl, bookUrl } = require("../../config/dealSheet");
 const dealSheetService = require("../../services/dealSheet/dealSheetService");
 const { sendCode, sendSheetNotice } = require("../../services/dealSheet/phoneCodeService");
+const { leadLanguage, isSpanish } = require("../../config/leadLanguage");
 
 // "When are you ready to buy?" on the /deal form, for Slack.
 const DEAL_READY = { "30d": "Now, at this sale", "90d": "In the next 3 months", "180d": "In 3 to 6 months", looking: "Just looking for now" };
@@ -82,7 +83,7 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
     fullName, phone, email, buyerType, needsFinancing, downPayment, timezone,
     consent, consentText, consentTimestamp, eventId, quotePrice,
     smsConsent, smsConsentText, loanType, loanTypeOther, preApproved,
-    form, purpose, timeline,
+    form, purpose, timeline, language,
   } = req.body;
   // The /deal form: the private deal sheet, the phone code, and Maya calling once the number is confirmed
   // (config/dealSheet.js, services/dealSheet/). Other forms on this endpoint are unchanged.
@@ -155,6 +156,7 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
         form: "deal",
         purpose: PURPOSES.includes(purpose) ? purpose : "",
         timeline: TIMELINES.includes(timeline) ? timeline : "",
+        language: leadLanguage(language),
         ref: ids.ref,
         accessKey: ids.accessKey,
         dealSheet: { token: ids.token, marker: ids.marker },
@@ -237,7 +239,7 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
   // /deal: ONE short text to everyone who gave a number (it replaces the sign-up text): the deal sheet is in their
   // email, plus the 6-digit code when they ticked the Maya box. No link.
   if (isDeal) {
-    const textTo = { phone: lead.phoneNormalized, street: property.street || property.productName, propertyId: property._id };
+    const textTo = { phone: lead.phoneNormalized, street: property.street || property.productName, propertyId: property._id, language: lead.language };
     (lead.consent ? sendCode(lead, textTo) : sendSheetNotice(lead, textTo))
       .catch((e) => console.error(`[deal-sheet:${slug}] sign-up text failed:`, e.message));
   }
@@ -264,6 +266,7 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
       ...(isDeal
         ? [
             { label: "Ready to buy", value: DEAL_READY[lead.timeline] || "—" },
+            ...(isSpanish(lead) ? [{ label: "Language", value: "🇪🇸 Spanish: give to a Spanish-speaking advisor" }] : []),
             { label: "Phone", value: lead.consent ? "Not confirmed yet (code texted, Maya box ticked)" : "Not asked to confirm (no Maya call)" },
             { label: "Deal sheet", value: sheetUrl(ids.token) },
             { label: "Ref", value: lead.ref },
@@ -312,6 +315,7 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
       smsOptIn: lead.smsConsent,
       smsOptInAt: lead.smsConsentAt,
       smsOptInUrl: auctionPageUrl(slug),
+      ...(isDeal && { language: lead.language }), // LANGUAGE = EN / ES
     }).catch((e) => console.error(`[brevo-sync:${slug}] failed:`, e.message));
 
     // Vtext's own automated signup text — independent of and in addition to

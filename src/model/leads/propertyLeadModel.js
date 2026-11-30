@@ -137,6 +137,9 @@ const propertyLeadSchema = new mongoose.Schema(
     // (30d = now, at this sale | 90d | 180d | looking). "" when not asked.
     purpose: { type: String, default: "", trim: true },
     timeline: { type: String, enum: ["", "30d", "90d", "180d", "looking"], default: "" },
+    // The form's language (Spanish funnel): "es" from /deal?lang=es or the EN | ES switch, else "en". The E1 email,
+    // the texts and Maya's default call language follow it (config/leadLanguage.js).
+    language: { type: String, enum: ["en", "es"], default: "en" },
     // Short code shown on the sheet and used in the booking link (vihara.ai/b/<ref>), e.g. "VH-8F2K".
     ref: { type: String, default: undefined, trim: true },
     // Secret the form gets back at sign-up; the phone / email endpoints need it (a lead id alone isn't enough).

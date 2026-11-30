@@ -24,6 +24,9 @@ const callLogSchema = new mongoose.Schema(
     source: { type: String, default: "", trim: true },
     // How Maya reached them: a normal phone call, or a FaceTime audio call (FaceTime test).
     channel: { type: String, enum: ["phone", "facetime"], default: "phone" },
+    // Spanish funnel (/deal leads): the language the call ended in, "en" | "es" (mayaLanguage.callLanguageOf).
+    // "" for calls without the language menu. Spanish calls go to a Spanish-speaking advisor.
+    callLanguage: { type: String, enum: ["", "en", "es"], default: "" },
 
     // VAPI identifier for this call.
     vapiCallId: { type: String, default: "", trim: true },

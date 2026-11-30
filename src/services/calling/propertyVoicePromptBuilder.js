@@ -419,7 +419,10 @@ Route to the advisor whenever: they ask something you don't have a verified answ
     ? { start: p.auctionStartDate || null, end: p.auctionEndDate || null, propertyZone: resolvePropertyTimezone(p) }
     : null;
 
-  return { systemPrompt, firstMessage, voicemailMessage, endCallMessage, auctionWindow };
+  // The street as Maya says it, for the Spanish lines (mayaLanguage.js).
+  const propertyShort = hasText(streetFull) ? streetFull : addressSpoken;
+
+  return { systemPrompt, firstMessage, voicemailMessage, endCallMessage, auctionWindow, propertyShort };
 }
 
 module.exports = { buildPropertyVoicePrompt, intToWords, moneyWords, unitWords };

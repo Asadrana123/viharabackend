@@ -59,6 +59,10 @@ const dispatchRegistrationCall = async (lead = {}) => {
     // Caller's IANA timezone — lets Maya resolve "call me back at 5" in THEIR
     // time and lets the callback be stored in the right zone.
     timezone: (lead.timezone || "").toString().trim(),
+    // /deal leads (Spanish funnel): the form and its language steer Maya's language menu (mayaLanguage.js).
+    form: (lead.form || "").toString().trim(),
+    language: lead.language === "es" ? "es" : "en",
+    isFollowUp: !!lead.isFollowUp,
   };
 
   // Per-lead prompt override wins (e.g. 449 Georgia St auction); else universal.
@@ -94,4 +98,5 @@ const dispatchRegistrationCall = async (lead = {}) => {
   });
 };
 
-module.exports = { dispatchRegistrationCall };
+module.exports = { dispatchRegistrationCall };
+

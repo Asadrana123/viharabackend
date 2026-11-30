@@ -215,10 +215,11 @@ async function onPropertyLeadSignup({ property, lead }) {
  * @param {object} p.property  productModel doc
  * @param {object} p.lead      PropertyLead doc
  * @param {object} p.params    the deal sheet parameters (dealSheetData.emailParams)
+ * @param {object} [p.paramsEs]  Spanish leads: the Spanish E1's own words (dealSheetData.emailParamsEs)
  * @param {string} [p.pdfBase64]  the PDF's bytes (base64), attached when it's ready
  * @param {string} p.dedupKey  one send per key (a resend uses a new key)
  */
-async function sendDealSheetEmail({ property, lead, params, pdfBase64, dedupKey }) {
+async function sendDealSheetEmail({ property, lead, params, paramsEs = null, pdfBase64, dedupKey }) {
   try {
     let record = null;
     if (isSequenceOn(property)) {
@@ -245,6 +246,23 @@ async function sendDealSheetEmail({ property, lead, params, pdfBase64, dedupKey 
         attachment: pdfBase64 ? [{ content: pdfBase64, name: `Vihara deal sheet - ${street}.pdf` }] : [],
         extraTags: [`timeline:${params.TIMELINE || "30d"}`],
       });
+    // Spanish leads: the Spanish E1 (296), its own subject, the same PDF (in English for now) attached. If Brevo
+    // refuses it (e.g. still inactive), the English email below goes instead so the buyer still gets their sheet.
+    if (lead.language === "es") {
+      const es = await sendPropertyEmail({
+        code: "E1es",
+        property,
+        to: lead.email,
+        name: lead.fullName,
+        extra: { FIRSTNAME: firstNameOf(lead.fullName), QUOTE_AMOUNT: lead.quotePrice || undefined, ...(paramsEs || {}) },
+        lead: record,
+        dedupKey: `${dedupKey}|es`,
+        attachment: pdfBase64 ? [{ content: pdfBase64, name: `Vihara ficha - ${street}.pdf` }] : [],
+        extraTags: [`timeline:${params.TIMELINE || "30d"}`, "lang:es"],
+      });
+      if (es.sent || es.skipped) return es;
+      console.warn(`[property-email] Spanish E1 (296) failed (${es.error}); sending the English deal sheet email instead`);
+    }
     // Template 293 (E1 v2). If Brevo refuses it (e.g. still inactive), the same email goes on 198 so the buyer
     // still gets their sheet.
     const v2 = await send("E1v2", dedupKey);
