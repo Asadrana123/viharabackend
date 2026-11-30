@@ -4,7 +4,6 @@ const test = require("node:test");
 const assert = require("node:assert");
 const { leadLanguage, esDate, esTime, esFacts, saleStart } = require("../../config/leadLanguage");
 const { textBody } = require("../dealSheet/phoneCodeService");
-const { emailParamsEs } = require("../dealSheet/dealSheetData");
 const { buildPropertyEmailParams } = require("../propertyEmail/propertyEmailParams");
 const { PROPERTY_EMAIL_TEMPLATES } = require("../../config/propertyEmailTemplates");
 const { buildPropertyLeadAttributes } = require("../integrations/brevoService");
@@ -58,17 +57,22 @@ test("texts: Spanish notice and code, English unchanged", () => {
   );
 });
 
-test("Spanish E1 (296): params in Spanish, never the English features", () => {
-  assert.strictEqual(PROPERTY_EMAIL_TEMPLATES.E1es, 296);
-  const params = buildPropertyEmailParams("E1es", elPaso, { FIRSTNAME: "Ana", QUOTE_AMOUNT: 240000, ...emailParamsEs(elPaso) });
+test("Spanish deal sheet email (297): 293's fields, words and dates in Spanish", () => {
+  const { buildSheetData, emailParamsEs } = require("../dealSheet/dealSheetData");
+  assert.strictEqual(PROPERTY_EMAIL_TEMPLATES.E1es, 297);
+  const lead = { ref: "VH-AAAA", fullName: "Ana Lopez", timeline: "30d", purpose: "live_in", quotePrice: 240000, language: "es",
+    dealSheet: { token: "tok123456789" }, createdAt: "2026-12-01T18:00:00.000Z" };
+  const p = { ...elPaso, investmentData: { valuation: { ViharaValue: 300000 } } };
+  const params = buildPropertyEmailParams("E1es", p, { FIRSTNAME: "Ana", ...emailParamsEs(buildSheetData(lead, p), lead) });
   assert.strictEqual(params.AUCTION_DATE, "dom 6 de dic");
   assert.strictEqual(params.AUCTION_TIME, "11 a. m. MST");
-  assert.strictEqual(params.FACT_1, "3 rec · 2 baños");
-  assert.strictEqual(params.FACT_2, "1,180 pies²");
-  assert.strictEqual(params.FACT_3, undefined);
-  assert.strictEqual(params.OPENING_BID, "$250,000");
-  assert.strictEqual(params.QUOTE_AMOUNT, "$240,000");
-  assert.strictEqual(params.PROPERTY_SHORT, "8206 Loma Vista Pl");
+  assert.strictEqual(params.CALL_HOLD_DATE, "vie 4 de dic");
+  assert.strictEqual(params.HEADLINE_VALUE, "$60,000");
+  assert.strictEqual(params.HEADLINE_LABEL, "Por debajo del valor de mercado a su precio");
+  assert.strictEqual(params.FIGURES_DATE, "1 de diciembre de 2026");
+  assert.strictEqual(params.YOUR_PRICE, "$240,000");
+  assert.strictEqual(params.CALL_OFFER, true);
+  assert.ok(params.SHEET_URL && params.BOOKING_URL);
 });
 
 test("Brevo: LANGUAGE only when the form sent one", () => {

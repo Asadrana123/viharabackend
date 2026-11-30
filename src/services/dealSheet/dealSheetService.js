@@ -102,7 +102,7 @@ async function emailSheet(leadId, { pdf, dedupKey }) {
     property: product,
     lead,
     params: emailParams(sheet, lead),
-    ...(lead.language === "es" && { paramsEs: emailParamsEs(product) }),
+    ...(lead.language === "es" && { paramsEs: emailParamsEs(sheet, lead) }),
     pdfBase64: (pdf || (await latestPdf(lead)))?.toString("base64") || "",
     dedupKey,
   });

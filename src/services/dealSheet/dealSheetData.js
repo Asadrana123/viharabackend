@@ -8,7 +8,7 @@ const { DateTime } = require("luxon");
 const { resolvePropertyTimezone } = require("../../utils/resolveTimezone");
 const { advisorFor, isCashOnly, sheetUrl, bookKey, PREAPPROVAL_URL } = require("../../config/dealSheet");
 const { getSiteUrl, listingPageUrl } = require("../../config/siteUrls");
-const { esDate, esTime, esFacts, saleStart } = require("../../config/leadLanguage");
+const { esDate, esTime, saleStart } = require("../../config/leadLanguage");
 
 const pos = (n) => (Number.isFinite(Number(n)) && Number(n) > 0 ? Number(n) : null);
 
@@ -201,21 +201,43 @@ function emailParams(sheet, lead) {
   };
 }
 
+const ES_MONTHS_LONG = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+/** The headline in Spanish (same maths as headline()). */
+function headlineEs(sheet) {
+  const d = sheet.deal;
+  const a = sheet.answers;
+  const p = a.offerPrice || d.startingBid;
+  if (!p) return {};
+  if ((a.purpose === "rental" || a.purpose === "house_hack") && d.rentEstimate)
+    return { value: `${money(d.rentEstimate)} al mes`, label: `Renta estimada a su precio, un rendimiento bruto del ${pct((d.rentEstimate * 12) / p)}` };
+  if (a.purpose === "fix_flip" && d.marketEstimate > p) return { value: money(d.marketEstimate - p), label: "Margen a su precio, antes de la remodelación" };
+  if (d.marketEstimate > p) return { value: money(d.marketEstimate - p), label: "Por debajo del valor de mercado a su precio" };
+  return {};
+}
+
 /**
- * The Spanish E1's own words (template 296, Spanish /deal leads). Everything shown inside the email in Spanish:
- * AUCTION_DATE "sáb 6 de dic", AUCTION_TIME "11 a. m. MST", FACT_1..2 "3 rec · 2 baños", "1,180 pies²".
- * The rest (address, listing link, opening bid, photo, their price) comes from propertyEmailParams as for E1.
- * FACT_1..3 are always set (empty when there's nothing), so the English `features` never show through.
+ * The Spanish deal sheet email (template 297, "E1 v2 Deal sheet · ES", Spanish /deal leads): emailParams with every
+ * word or date that shows in the email in Spanish. AUCTION_DATE "dom 6 de dic", AUCTION_TIME "11 a. m. MST",
+ * CALL_HOLD_DATE "vie 4 de dic", HEADLINE_VALUE / HEADLINE_LABEL, FIGURES_DATE "1 de diciembre de 2026".
+ * Money stays in US format ($66,409).
  */
-function emailParamsEs(product) {
-  const sale = saleStart(product?.auctionStartDate, resolvePropertyTimezone(product || {}));
-  const [f1, f2, f3] = esFacts(product);
+function emailParamsEs(sheet, lead) {
+  const d = sheet.deal;
+  const en = emailParams(sheet, lead);
+  const sale = saleStart(d.saleStart, d.timezone);
+  const hold = bookByDate(d);
+  const holdDt = hold && en.CALL_HOLD_DATE ? saleStart(hold.toISOString(), d.timezone) : null;
+  const head = headlineEs(sheet);
+  const figures = DateTime.fromISO(sheet.signedUpAt, { zone: d.timezone });
   return {
+    ...en,
     AUCTION_DATE: sale ? esDate(sale) : undefined,
     AUCTION_TIME: sale ? esTime(sale) : undefined,
-    FACT_1: f1 || "",
-    FACT_2: f2 || "",
-    FACT_3: f3 || "",
+    CALL_HOLD_DATE: holdDt ? esDate(holdDt) : undefined,
+    HEADLINE_VALUE: head.value,
+    HEADLINE_LABEL: head.label,
+    FIGURES_DATE: `${figures.day} de ${ES_MONTHS_LONG[figures.month - 1]} de ${figures.year}`,
   };
 }
 

@@ -246,7 +246,7 @@ async function sendDealSheetEmail({ property, lead, params, paramsEs = null, pdf
         attachment: pdfBase64 ? [{ content: pdfBase64, name: `Vihara deal sheet - ${street}.pdf` }] : [],
         extraTags: [`timeline:${params.TIMELINE || "30d"}`],
       });
-    // Spanish leads: the Spanish E1 (296), its own subject, the same PDF (in English for now) attached. If Brevo
+    // Spanish leads: the Spanish deal sheet email (297), its own subject, the same PDF (in English for now). If Brevo
     // refuses it (e.g. still inactive), the English email below goes instead so the buyer still gets their sheet.
     if (lead.language === "es") {
       const es = await sendPropertyEmail({
@@ -254,14 +254,14 @@ async function sendDealSheetEmail({ property, lead, params, paramsEs = null, pdf
         property,
         to: lead.email,
         name: lead.fullName,
-        extra: { FIRSTNAME: firstNameOf(lead.fullName), QUOTE_AMOUNT: lead.quotePrice || undefined, ...(paramsEs || {}) },
+        extra: { FIRSTNAME: firstNameOf(lead.fullName), ...(paramsEs || params) },
         lead: record,
         dedupKey: `${dedupKey}|es`,
         attachment: pdfBase64 ? [{ content: pdfBase64, name: `Vihara ficha - ${street}.pdf` }] : [],
         extraTags: [`timeline:${params.TIMELINE || "30d"}`, "lang:es"],
       });
       if (es.sent || es.skipped) return es;
-      console.warn(`[property-email] Spanish E1 (296) failed (${es.error}); sending the English deal sheet email instead`);
+      console.warn(`[property-email] Spanish deal sheet email (297) failed (${es.error}); sending the English deal sheet email instead`);
     }
     // Template 293 (E1 v2). If Brevo refuses it (e.g. still inactive), the same email goes on 198 so the buyer
     // still gets their sheet.

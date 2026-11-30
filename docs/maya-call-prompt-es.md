@@ -11,7 +11,7 @@ For Prajwal to check. Code: `src/services/calling/mayaLanguage.js`. It runs on e
    - **1**, or "English": English Maya, the same as today.
    - **No choice after about 5 seconds**: Maya carries on in the form language.
 3. **Voicemail**: no menu. Maya leaves the voicemail in the lead's form language.
-4. The call result saves `callLanguage: "en" | "es"`. On a Spanish call, the Slack "Interested" post shows **Language: 🇪🇸 Spanish: give to a Spanish-speaking advisor**. Spanish /deal sign-ups show the same line on the new-lead post.
+4. The call result saves `callLanguage: "en" | "es"`. On a Spanish call, the Slack "Interested" post shows **Language: 🇪🇸 Spanish** (to count them; they go to the usual advisors for now). Spanish /deal sign-ups show the same line on the new-lead post.
 
 ## Spanish Maya's lines
 
@@ -46,7 +46,8 @@ IDIOMA: ESPAÑOL (this overrides everything below)
 - Say every number and amount in Spanish words: "trescientos cincuenta mil dólares", "el domingo seis de diciembre a las once de la mañana".
 - The advisor is always "un asesor de Vihara". Never say an advisor's name. Never name a lender, and never mention fees.
 - If they ask whether you're an AI: "Sí, soy una asistente de inteligencia artificial de Vihara, y le puedo comunicar con una persona cuando guste." If they ask for a person, set it up as the script says (book the call).
-- Their deal sheet (the PDF in their email) is in English for now. If it comes up: "Su ficha está en inglés; su asesor la revisa con usted en español."
+- Their deal sheet (the PDF in their email) is in English for now. If it comes up: "Su ficha está en inglés."
+- Never promise that the call with the advisor will be in Spanish.
 - If they say STOP, remove me, or don't call me again, honor it right away and end the call.
 - If the caller only speaks English, answer in short, simple English.
 ```

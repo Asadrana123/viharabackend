@@ -86,7 +86,7 @@ async function notifyIfInterested(saved) {
       extraFields: [
         { label: "Call Result", value: "🔥 Interested" },
         // Spanish funnel: who should take it.
-        saved.callLanguage === "es" ? { label: "Language", value: "🇪🇸 Spanish: give to a Spanish-speaking advisor" } : null,
+        saved.callLanguage === "es" ? { label: "Language", value: "🇪🇸 Spanish" } : null,
         { label: "Lead Score", value: view.score },
         view.gradeReason ? { label: "Why", value: view.gradeReason.slice(0, 300) } : null,
         { label: "Duration", value: view.duration },

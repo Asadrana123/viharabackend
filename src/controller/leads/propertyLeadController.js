@@ -266,7 +266,7 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
       ...(isDeal
         ? [
             { label: "Ready to buy", value: DEAL_READY[lead.timeline] || "—" },
-            ...(isSpanish(lead) ? [{ label: "Language", value: "🇪🇸 Spanish: give to a Spanish-speaking advisor" }] : []),
+            ...(isSpanish(lead) ? [{ label: "Language", value: "🇪🇸 Spanish" }] : []),
             { label: "Phone", value: lead.consent ? "Not confirmed yet (code texted, Maya box ticked)" : "Not asked to confirm (no Maya call)" },
             { label: "Deal sheet", value: sheetUrl(ids.token) },
             { label: "Ref", value: lead.ref },
