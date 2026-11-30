@@ -14,6 +14,7 @@ const ROLE_LABELS = {
   "forward-deployed-engineer": "Forward Deployed Engineer",
   "engineering-manager": "Engineering Manager",
   "video-editor": "Video Editor",
+  "product-marketing-manager": "Product Marketing Manager",
 };
 
 // Roles that are NOT asked the technicalSkills / mernAndFigmaRating questions
@@ -22,24 +23,31 @@ const NON_TECHNICAL_ROLES = [
   "growth-manager",
   "business-development-manager",
   "video-editor",
+  "product-marketing-manager",
 ];
 
 // Roles that are asked the successfulCampaign / creativeGrowthStrategy questions
-const MARKETING_ROLES = ["marketing-manager", "growth-manager"];
+const MARKETING_ROLES = ["marketing-manager", "growth-manager", "product-marketing-manager"];
 
 // Roles where a portfolio link is required
 const PORTFOLIO_REQUIRED_ROLES = ["video-editor"];
 
+// Roles that must send a short intro video link and 2-3 work samples
+const INTRO_VIDEO_REQUIRED_ROLES = ["product-marketing-manager"];
+
 const isTechnicalRole = (role) => !NON_TECHNICAL_ROLES.includes(role);
 const isMarketingRole = (role) => MARKETING_ROLES.includes(role);
 const isPortfolioRequired = (role) => PORTFOLIO_REQUIRED_ROLES.includes(role);
+const isIntroVideoRequired = (role) => INTRO_VIDEO_REQUIRED_ROLES.includes(role);
 
 module.exports = {
   ROLE_LABELS,
   NON_TECHNICAL_ROLES,
   MARKETING_ROLES,
   PORTFOLIO_REQUIRED_ROLES,
+  INTRO_VIDEO_REQUIRED_ROLES,
   isTechnicalRole,
   isMarketingRole,
   isPortfolioRequired,
+  isIntroVideoRequired,
 };

@@ -9,6 +9,7 @@ const careerMarketingAssignmentEmail = require("../../htmlPages/users/careerMark
 const careerVideoEditorAssignmentEmail = require("../../htmlPages/users/careerVideoEditorAssignmentEmail");
 const careerGrowthAssignmentEmail = require("../../htmlPages/users/careerGrowthAssignmentEmail");
 const careerProductManagerAssignmentEmail = require("../../htmlPages/users/careerProductManagerAssignmentEmail");
+const careerProductMarketingAssignmentEmail = require("../../htmlPages/users/careerProductMarketingAssignmentEmail");
 const path = require("path");
 const { ROLE_LABELS } = require("../../config/careerRoles");
 
@@ -32,6 +33,12 @@ const PRODUCT_MANAGER_ASSIGNMENT_PDF = path.join(
   "../../assets/careers/Vihara_Product_Manager_Assignment.pdf"
 );
 
+// Product Marketing Manager applicants get the "Buy-Box Match" launch take-home.
+const PMM_ASSIGNMENT_PDF = path.join(
+  __dirname,
+  "../../assets/careers/Vihara_PMM_Assignment.pdf"
+);
+
 // ─── Submit application (public) ────────────────────────────────────────────
 exports.submitApplication = catchAsyncError(async (req, res, next) => {
   const {
@@ -43,6 +50,8 @@ exports.submitApplication = catchAsyncError(async (req, res, next) => {
     linkedinUrl,
     portfolioUrl,
     resumeLink,
+    introVideoUrl,
+    workSamples,
     technicalSkills,
     mernAndFigmaRating,
     proudProject,
@@ -71,6 +80,8 @@ exports.submitApplication = catchAsyncError(async (req, res, next) => {
     linkedinUrl,
     portfolioUrl,
     resumeLink,
+    introVideoUrl: introVideoUrl || "",
+    workSamples: workSamples || "",
     technicalSkills: technicalSkills || "",
     mernAndFigmaRating: mernAndFigmaRating || "",
     proudProject,
@@ -135,6 +146,20 @@ exports.submitApplication = catchAsyncError(async (req, res, next) => {
         {
           filename: "Vihara - Product Manager Assignment.pdf",
           path: PRODUCT_MANAGER_ASSIGNMENT_PDF,
+          contentType: "application/pdf",
+        },
+      ]
+    );
+  } else if (role === "product-marketing-manager") {
+    sendEmail(
+      email,
+      firstName,
+      "Vihara Product Marketing Manager - Your Assignment",
+      careerProductMarketingAssignmentEmail(firstName),
+      [
+        {
+          filename: "Vihara - Product Marketing Manager Assignment.pdf",
+          path: PMM_ASSIGNMENT_PDF,
           contentType: "application/pdf",
         },
       ]
