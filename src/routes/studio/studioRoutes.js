@@ -113,6 +113,7 @@ router.post("/ugc/:id/clip", ugc.clipForUgc);
 router.post("/ugc/:id/remake", ugc.remakeForUgc);
 router.post("/ugc/:id/shot", ugc.shotForUgc);
 router.post("/ugc/:id/build", ugc.buildForUgc);
+router.post("/ugc/:id/layers", ugc.layersForUgc);
 router.post("/ugc/:id/cut", ugc.cutForUgc);
 router.post("/ugc/:id/photos", ugc.photosForUgc);
 router.post("/ugc/:id/price", ugc.priceForUgc);

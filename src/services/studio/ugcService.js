@@ -37,7 +37,7 @@ const UGC_ID = /^\d{6,}\.\d{1,9}$/;
 const LINE_ID = /^[a-z][a-z0-9-]{0,15}$/;
 const IMAGE_ID = /^img-[a-z0-9-]{1,40}$/;
 const PART_REF = /^(picture|room\/img-[a-z0-9-]{1,40}|[a-z][a-z0-9-]{0,15}\/(voice|talk|cutaway|s[1-8]))$/;
-const SLOT = /^(cut|picture|room-[a-z0-9-]{1,80}|part-[a-z0-9-]{1,80}|photo-[a-z0-9-]{1,80}|reuse-[a-f0-9]{16,40})$/;
+const SLOT = /^(cut|layers|picture|room-[a-z0-9-]{1,80}|part-[a-z0-9-]{1,80}|photo-[a-z0-9-]{1,80}|reuse-[a-f0-9]{16,40})$/;
 
 const clip = (value, max) => String(value ?? "").slice(0, max);
 const strings = (list, n, max) => (Array.isArray(list) ? list.slice(0, n).map((s) => clip(s, max)) : []);
@@ -97,8 +97,8 @@ const actProblem = (u, user) => (user.role === "admin" || String(u.requestedBy) 
 
 const openSteps = (u, types) => (u.commands ?? []).filter((x) => !x.doneAt && (!types || types.includes(x.type)));
 // Steps that run for a while on the server, during which nothing else is sent.
-const LONG = ["make", "picture", "furnish", "build"];
-const LONG_WORDS = { make: "The video's parts are being made", picture: "Maya's picture is being drawn", furnish: "The empty rooms are being furnished", build: "The video is being put together" };
+const LONG = ["make", "picture", "furnish", "build", "layers"];
+const LONG_WORDS = { make: "The video's parts are being made", picture: "Maya's picture is being drawn", furnish: "The empty rooms are being furnished", build: "The video is being put together", layers: "The layers for Premiere are being made" };
 
 function notBusy(u) {
   if (u.state === "queued") throw new Error("This UGC video has not started yet. Wait a moment, then click Refresh from server.");
@@ -303,6 +303,13 @@ function buildCommand(u) {
   return { command: { type: "build" }, state: u.state };
 }
 
+/** The cut in layers for Premiere (D-050 for UGC): free, from the last build; the video stays where it is. */
+function layersCommand(u) {
+  inState(u, ["review"], "Layers come from a video that has been put together. Put it together first.");
+  if (!u.cut) throw new Error("Layers come from a video that has been put together. Click Refresh from server.");
+  return { command: { type: "layers" }, state: u.state };
+}
+
 /** The editor's decision on the cut, in their words: approve, ask for changes (back to the script), or reject. */
 function cutCommand(u, body) {
   inState(u, ["review"], "There is no video waiting for your decision.");
@@ -414,6 +421,8 @@ function cleanUgcUpdate(x) {
     f.rooms = x.rooms.slice(0, 10).map((r) => ({ image: clip(r?.image, 50), room: clip(r?.room, 32), state: ["found", "made", "approved", "declined"].includes(r?.state) ? r.state : "found", slot: slotOrNull(r?.slot), by: r?.by ? clip(r.by, 80) : null, at: r?.at ? clip(r.at, 40) : null }));
   if (x.cut === null) f.cut = null;
   else if (x.cut && typeof x.cut === "object") f.cut = { seconds: Number(x.cut.seconds) || 0, builtAt: clip(x.cut.builtAt, 40), by: clip(x.cut.by, 80) };
+  if (x.layers === null) f.layers = null;
+  else if (x.layers && typeof x.layers === "object") f.layers = { bytes: Number(x.layers.bytes) || 0, files: Number(x.layers.files) || 0, cutAt: clip(x.layers.cutAt, 40), by: clip(x.layers.by, 80) };
   if (x.decision === null) f.decision = null;
   else if (x.decision && typeof x.decision === "object") f.decision = { state: ["approved", "revise", "rejected"].includes(x.decision.state) ? x.decision.state : "revise", by: clip(x.decision.by, 80), at: clip(x.decision.at, 40), words: x.decision.words ? clip(x.decision.words, 1500) : null };
   if (has("scriptSeconds")) f.scriptSeconds = Number(x.scriptSeconds) || 0;
@@ -462,6 +471,7 @@ module.exports = {
   remakeCommand,
   shotCommand,
   buildCommand,
+  layersCommand,
   cutCommand,
   photosCommand,
   priceCommand,
