@@ -63,11 +63,13 @@ const cleanTouch = (t, keys = TOUCH_KEYS) => {
  * the visitor's IP and user agent. The browser sends fbp / fbc in the body (the API is on another domain, so the
  * cookies don't come with the request); IP and user agent come from the request.
  */
-const trackingFrom = (req, firstTouch) => {
+const trackingFrom = (req, firstTouch, lastTouch) => {
   const body = req.body || {};
-  const fbclid = firstTouch && firstTouch.fbclid;
-  const ts = firstTouch && firstTouch.ts ? new Date(firstTouch.ts).getTime() : null;
-  const built = fbclid && ts ? `fb.1.${ts}.${fbclid}` : "";
+  // The time inside fbc is when the visitor landed from the ad, never the time of a stage press: the touch that
+  // carries the fbclid (first visit, else the last visit) gives it.
+  const touch = firstTouch && firstTouch.fbclid ? firstTouch : lastTouch && lastTouch.fbclid ? lastTouch : null;
+  const ts = touch && touch.ts ? new Date(touch.ts).getTime() : null;
+  const built = touch && ts ? `fb.1.${ts}.${touch.fbclid}` : "";
   return {
     fbp: str(body.fbp, 200),
     fbc: str(body.fbc, 500) || built,

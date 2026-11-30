@@ -149,7 +149,7 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
       source: `auction-${slug}`,
       firstTouch,
       lastTouch,
-      ...trackingFrom(req, firstTouch),
+      ...trackingFrom(req, firstTouch, lastTouch),
       isQaTest: req.isQaTest === true,
       ...(isDeal && {
         form: "deal",
@@ -409,7 +409,7 @@ const registerForDeals = catchAsyncError(async (req, res, next) => {
         source: `finder-${property.slug}`,
         firstTouch,
         lastTouch,
-        ...trackingFrom(req, firstTouch),
+        ...trackingFrom(req, firstTouch, lastTouch),
         isQaTest,
       });
       created.push({ lead, property });
