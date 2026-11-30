@@ -1,9 +1,7 @@
-// src/htmlPages/careerVideoEditorAssignmentEmail.js
-// Sent to Video Editor applicants instead of the generic confirmation.
-// The listing photos and brief live behind VIDEO_EDITOR_ASSIGNMENT_URL (no attachment).
-
-const VIDEO_EDITOR_ASSIGNMENT_URL =
-  "https://docs.google.com/forms/d/e/1FAIpQLSd9J4TQUsBP7UghqgOy5GZ5DmLk2uAkq6BUmzmp7Rd3qRhksw/viewform";
+// src/htmlPages/users/careerVideoEditorAssignmentEmail.js
+// Sent to Video Editor (AI) applicants instead of the generic confirmation.
+// The assignment PDF is attached by careerController (see VIDEO_EDITOR_ASSIGNMENT_PDF).
+// Candidates submit by emailing a Drive folder link to info@vihara.ai, as the PDF asks.
 
 /**
  * @param {string} firstName
@@ -15,7 +13,7 @@ const careerVideoEditorAssignmentEmail = (firstName) => {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Vihara Video Editor, Test Assignment</title>
+  <title>Vihara Video Editor (AI) - Your Assignment</title>
 </head>
 <body style="margin:0;padding:0;font-family:Arial,'Helvetica Neue',Helvetica,sans-serif;background-color:#ffffff;">
   <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="max-width:600px;margin:0 auto;">
@@ -34,61 +32,61 @@ const careerVideoEditorAssignmentEmail = (firstName) => {
       <td style="padding:0 40px 30px 40px;">
         <p style="margin:0 0 15px 0;font-size:14px;color:#333;">Hi ${firstName},</p>
 
-        <p style="margin:0 0 20px 0;font-size:14px;line-height:1.6;color:#555;">
-          Thanks for reaching out and sharing your portfolio. Excited to see what you can do with a real brief.
+        <p style="margin:0 0 15px 0;font-size:14px;line-height:1.6;color:#555;">
+          Thank you for applying for the Video Editor (AI) role at Vihara.
         </p>
 
-        <p style="margin:0 0 10px 0;font-size:16px;font-weight:bold;color:#333;">The assignment</p>
-
-        <p style="margin:0 0 20px 0;font-size:14px;line-height:1.6;color:#555;">
-          The listing photos for one of our current NorCal properties are in the assignment link below. We don't have any
-          video footage for this property, just images, so the challenge is building a complete video from stills alone.
+        <p style="margin:0 0 15px 0;font-size:14px;line-height:1.6;color:#555;">
+          The next step is a take-home assignment: <strong>a 15-second investor ad with an AI presenter</strong>.
+          Vihara opens it, one of three live Vihara listings sits in the middle, and Vihara closes it.
+          The full brief, with the three listings to choose from, is attached as a PDF.
         </p>
 
-        <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 25px 0;">
-          <tr>
-            <td style="background-color:#0384fb;border-radius:6px;">
-              <a href="${VIDEO_EDITOR_ASSIGNMENT_URL}" target="_blank"
-                 style="display:inline-block;padding:12px 28px;font-size:14px;font-weight:bold;color:#ffffff;text-decoration:none;">
-                Open the assignment
-              </a>
-            </td>
-          </tr>
-        </table>
+        <p style="margin:0 0 20px 0;font-size:14px;line-height:1.6;color:#555;">
+          In 15 seconds, can you make an investor stop, want this property, and remember Vihara?
+          It should take about 5 to 6 focused hours. One great ad beats three average ones.
+        </p>
 
         <div style="padding:20px;background-color:#f8f9fa;border-left:4px solid #0384fb;margin-bottom:20px;">
-          <p style="margin:0 0 8px 0;font-size:14px;line-height:1.6;color:#555;">
-            <strong style="color:#333;">Deliverable:</strong> One 15 to 30 second vertical (9:16) property ad, using any one
-            (or a mix) of these approaches:
+          <p style="margin:0 0 8px 0;font-size:14px;font-weight:bold;color:#333;">Deadline</p>
+          <p style="margin:0;font-size:14px;line-height:1.6;color:#555;">
+            Please send your work within <strong>48 hours</strong> of receiving this email.
+            Submitting within 24 hours is a plus, but quality comes first.
           </p>
-          <ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.6;color:#555;">
-            <li><strong>AI UGC-style:</strong> an AI avatar or voice "touring" the property from the images, casual and authentic in tone</li>
-            <li><strong>Full AI-generated:</strong> AI video tools animate the stills into a cinematic walkthrough</li>
-            <li><strong>Motion graphics:</strong> parallax/Ken Burns-style movement, text overlays, and music, no AI avatar needed</li>
-          </ul>
         </div>
 
+        <p style="margin:0 0 8px 0;font-size:14px;font-weight:bold;color:#333;">What to make</p>
+        <ol style="margin:0 0 20px 0;padding-left:20px;font-size:14px;line-height:1.6;color:#555;">
+          <li>A one-page message brief.</li>
+          <li>A hook pack: five hooks, and the one you picked and why.</li>
+          <li>A timed 15-second script (30 to 40 spoken words).</li>
+          <li>The video: 15 seconds, 9:16, AI presenter, captions and a Vihara end card.</li>
+          <li>Two hook variants cut onto the same body.</li>
+          <li>Brand and process notes: one style frame, plus the tools and models you used.</li>
+        </ol>
+
+        <p style="margin:0 0 8px 0;font-size:14px;font-weight:bold;color:#333;">How to submit</p>
         <p style="margin:0 0 15px 0;font-size:14px;line-height:1.6;color:#555;">
-          <strong style="color:#333;">What we're looking for:</strong> a hook in the first 3 seconds, a real story arc
-          (not a photo slideshow), pacing built for paid social, and something that would actually stop the scroll in-feed.
+          Put everything in one Google Drive folder named <strong>Firstname_Lastname_Vihara_VideoEditor</strong>,
+          viewable by anyone with the link, with a three-minute walkthrough video (Loom or similar).
+          Email the folder link to
+          <a href="mailto:info@vihara.ai" style="color:#0384fb;text-decoration:none;">info@vihara.ai</a>
+          with the subject line <strong>Video Editor Assignment — Your Name</strong>.
         </p>
 
         <p style="margin:0 0 15px 0;font-size:14px;line-height:1.6;color:#555;">
-          <strong style="color:#333;">Deadline:</strong> Please send your final file back within <strong>4 days</strong> of this email.
-        </p>
-
-        <p style="margin:0 0 15px 0;font-size:14px;line-height:1.6;color:#555;">
-          We encourage you to give this assignment your 100%. If your submission meets our expectations, we will share an
-          offer letter with you within 72 hours of reviewing it.
-        </p>
-
-        <p style="margin:0 0 15px 0;font-size:14px;line-height:1.6;color:#555;">
-          Questions on the assignment? Just write to
-          <a href="mailto:info@vihara.ai" style="color:#0384fb;text-decoration:none;">info@vihara.ai</a>.
+          Please keep the brief private. Copy the listing numbers exactly, and never let AI change the house.
+          Your work stays yours: we use it only to evaluate your application.
         </p>
 
         <p style="margin:0 0 25px 0;font-size:14px;line-height:1.6;color:#555;">
-          Looking forward to seeing what you create.
+          If something is unclear, make a sensible assumption, write it down and keep going.
+          Good luck. Show us how you think, and how you ship.
+        </p>
+
+        <p style="margin:0;font-size:14px;color:#666;">
+          Best regards,<br><strong>Vihara Hiring Team</strong><br>
+          <a href="https://www.vihara.ai" style="color:#0384fb;text-decoration:none;">www.vihara.ai</a>
         </p>
       </td>
     </tr>

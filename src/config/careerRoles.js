@@ -13,7 +13,7 @@ const ROLE_LABELS = {
   "business-development-manager": "Business Development Manager",
   "forward-deployed-engineer": "Forward Deployed Engineer",
   "engineering-manager": "Engineering Manager",
-  "video-editor": "Video Editor",
+  "video-editor": "Video Editor (AI)",
   "product-marketing-manager": "Product Marketing Manager",
 };
 
@@ -30,10 +30,10 @@ const NON_TECHNICAL_ROLES = [
 const MARKETING_ROLES = ["marketing-manager", "growth-manager", "product-marketing-manager"];
 
 // Roles where a portfolio link is required
-const PORTFOLIO_REQUIRED_ROLES = ["video-editor"];
+const PORTFOLIO_REQUIRED_ROLES = [];
 
 // Roles that must send a short intro video link and 2-3 work samples
-const INTRO_VIDEO_REQUIRED_ROLES = ["product-marketing-manager"];
+const INTRO_VIDEO_REQUIRED_ROLES = ["product-marketing-manager", "video-editor"];
 
 const isTechnicalRole = (role) => !NON_TECHNICAL_ROLES.includes(role);
 const isMarketingRole = (role) => MARKETING_ROLES.includes(role);

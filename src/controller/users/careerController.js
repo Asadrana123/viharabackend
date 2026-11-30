@@ -33,6 +33,12 @@ const PRODUCT_MANAGER_ASSIGNMENT_PDF = path.join(
   "../../assets/careers/Vihara_Product_Manager_Assignment.pdf"
 );
 
+// Video Editor (AI) applicants get the 15-second investor ad take-home.
+const VIDEO_EDITOR_ASSIGNMENT_PDF = path.join(
+  __dirname,
+  "../../assets/careers/Vihara_Video_Editor_Assignment.pdf"
+);
+
 // Product Marketing Manager applicants get the "Buy-Box Match" launch take-home.
 const PMM_ASSIGNMENT_PDF = path.join(
   __dirname,
@@ -105,8 +111,15 @@ exports.submitApplication = catchAsyncError(async (req, res, next) => {
     sendEmail(
       email,
       firstName,
-      "Vihara Video Editor, Test Assignment",
-      careerVideoEditorAssignmentEmail(firstName)
+      "Vihara Video Editor (AI) - Your Assignment",
+      careerVideoEditorAssignmentEmail(firstName),
+      [
+        {
+          filename: "Vihara - Video Editor (AI) Assignment.pdf",
+          path: VIDEO_EDITOR_ASSIGNMENT_PDF,
+          contentType: "application/pdf",
+        },
+      ]
     );
   } else if (role === "marketing-manager") {
     sendEmail(
