@@ -14,6 +14,7 @@ function inputs(over = {}) {
       { id: Q, address: "1983 Law St", city: "New Orleans", state: "LA", status: "upcoming", saleDate: null, startingBid: null, imageUrl: "https://x.test/a.jpg" },
     ],
     extraLinks: [], ads: [], adDays: [], adLinks: [], adSetStages: [], ga4Rows: [], clarityRows: [], blogPosts: [], socialPosts: [], syncRuns: [],
+    utmLinks: [], ga4UtmRows: [], leadOwners: [], leadStages: [], rounds: new Map(), leadTasks: [], saleTasks: [], saleSettings: [], adLifetime: [], pipelines: [],
     leads: [
       // Jane: Meta form lead, registered (her registration has her email in capitals)
       { id: "L1", createdAt: new Date("2026-11-03T18:00:00Z"), name: "Jane Doe", phone: "+14105552291", email: "jane.doe@gmail.com", propertyId: P, kind: "meta_form", utm: {}, adId: null, buyerTypeRaw: "Cash investor" },
@@ -52,14 +53,42 @@ function inputs(over = {}) {
 
 const build = (over, days = 14) => buildDataset(inputs(over), { days, now: NOW });
 
-test("AC-9: no full phone number or email anywhere in the response", () => {
-  const json = JSON.stringify(build());
-  for (const s of ["4105552291", "555-2291", "jane.doe@gmail.com", "sam@example.test", "5045550100", "555-0100", "2025550123"]) {
-    assert.ok(!json.includes(s), `found ${s}`);
-  }
+test("v4: phones and emails go out in full (the route is admin-only), formatted for people", () => {
   const jane = build().leads.find((l) => l.id === "L1");
-  assert.equal(jane.phone, "(410) •••-2291");
-  assert.equal(jane.email, "j•••@gmail.com");
+  assert.equal(jane.phone, "(410) 555-2291");
+  assert.equal(jane.email, "jane.doe@gmail.com");
+  assert.equal(build().leads.find((l) => l.id === "L2").phone, "(504) 555-0100");
+});
+
+test("v4: owners, tasks, jobs, goals, team and links come through; links count visits, leads and registrations", () => {
+  const link = { id: "lk-abc234", name: "IG bio", propertyId: P, preset: "instagram", channel: "Organic social", destination: "https://www.vihara.ai/listing/x", source: "instagram", medium: "social", campaign: "x_202611_register", content: null, term: null, url: "u", urlTags: "t", status: "active", createdAt: new Date("2026-11-02T00:00:00Z") };
+  const d = build({
+    leadOwners: [{ leadId: "L1", owner: "Ujwal" }],
+    leadTasks: [{ id: "tk-1", leadId: "L1", title: "Call", dueAt: new Date("2026-11-10T20:00:00Z"), doneAt: null, assignee: null, createdAt: new Date("2026-11-09T00:00:00Z"), source: "manual" }, { id: "tk-2", leadId: "L4", title: "Outside window", dueAt: new Date(), doneAt: null, createdAt: new Date() }],
+    saleTasks: [{ id: "st-1", propertyId: P, round: 1, kind: "VText", title: "Remind", dueAt: new Date("2026-11-11T20:00:00Z"), doneAt: null, assignee: "Ujwal", step: "t-1d", createdAt: new Date() }],
+    saleSettings: [{ propertyId: P, round: 1, registrationGoal: 10 }],
+    utmLinks: [link],
+    ga4Rows: [{ pagePath: "/listing/" + P, date: "2026-11-05", channelGroup: "Direct", sourceMedium: "(direct) / (none)", sessions: 1, engagedSessions: 1, engagementSeconds: 1 }],
+    ga4UtmRows: [{ campaignId: "lk-abc234", date: "2026-11-04", sourceMedium: "instagram / social", term: "", sessions: 7 }],
+  });
+  assert.equal(d.leads.find((l) => l.id === "L1").owner, "Ujwal");
+  assert.deepEqual(d.tasks.map((t) => t.id), ["tk-1"]); // the other task's lead isn't in the window
+  assert.equal(d.saleTasks[0].assignee, "Ujwal");
+  assert.deepEqual(d.saleSettings, [{ propertyId: P, round: 1, registrationGoal: 10 }]);
+  assert.ok(d.team.includes("Prajwal"));
+  assert.equal(d.utmLinks[0].id, "lk-abc234");
+  assert.equal(d.utmLinkDays.reduce((s, r) => s + r.visits, 0), 7);
+  assert.equal(d.utmLinkDays[0].paid, null);
+});
+
+test("v4: a lead carrying a link's utm_id counts on that link, and registers with the person", () => {
+  const link = { id: "lk-abc234", name: "IG", propertyId: P, preset: "instagram", channel: "Organic social", destination: "d", source: "instagram", medium: "social", campaign: "c", url: "u", urlTags: "t", status: "active", createdAt: new Date() };
+  const leads = inputs().leads.map((l) => (l.id === "L1" ? { ...l, utm: { utm_id: "lk-abc234", utm_source: "instagram" } } : l));
+  const d = build({ utmLinks: [link], leads });
+  const day = d.utmLinkDays.find((r) => r.linkId === "lk-abc234");
+  assert.equal(day.leads, 1);
+  assert.equal(day.registrations, 1); // Jane registered
+  assert.equal(day.visits, null); // GA4 has not synced: unknown, never 0
 });
 
 test("leads: only listed properties, only inside the window", () => {
@@ -180,4 +209,21 @@ test("a registration with no lead counts on its own UTM (saved from 9 Nov 2026)"
   const row = d.propertyDays.find((r) => r.propertyId === Q && r.date === "2026-11-07");
   assert.equal(row.channel, "Meta ads");
   assert.equal(row.registrations, 1);
+});
+
+test("v4: rounds come from the bidding floor; the open round takes the property's own date", () => {
+  const d = build({ rounds: new Map([[P, [
+    { round: 1, saleDate: new Date("2026-10-20T16:00:00Z"), closedAt: new Date("2026-10-24T16:00:00Z"), won: false, totalBids: 0 },
+    { round: 2, saleDate: new Date("2026-10-20T16:00:00Z"), closedAt: null, won: false, totalBids: 0 },
+  ]]]) });
+  const p = d.properties.find((x) => x.id === P);
+  assert.deepEqual(p.rounds.map((r) => [r.round, r.saleDate, r.status, r.note]), [[1, "2026-10-20", "no_sale", "No bids"], [2, "2026-11-12", "scheduled", null]]);
+  assert.equal(d.properties.find((x) => x.id === Q).rounds, undefined);
+});
+
+test("v4: marked lead stages come through on the lead", () => {
+  const at = new Date("2026-11-06T10:00:00Z");
+  const d = build({ leadStages: [{ leadId: "L1", stage: "QualifiedLead", at, setBy: "Ujwal", value: null, metaStatus: "sent", metaError: null, undoneAt: null }] });
+  assert.deepEqual(d.leads.find((l) => l.id === "L1").metaStages, [{ stage: "QualifiedLead", at: at.toISOString(), setBy: "Ujwal", value: null, metaStatus: "sent", metaError: null, undoneAt: null }]);
+  assert.deepEqual(d.leads.find((l) => l.id === "L2").metaStages, []);
 });

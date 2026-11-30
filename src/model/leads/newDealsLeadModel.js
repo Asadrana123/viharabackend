@@ -126,6 +126,8 @@ const newDealsLeadSchema = new mongoose.Schema(
     pageUrl: { type: String, default: "", trim: true },
     fbp: { type: String, default: "", trim: true },
     fbc: { type: String, default: "", trim: true },
+    clientIp: { type: String, default: "" },
+    clientUserAgent: { type: String, default: "" },
 
     eventId: { type: String, default: "", trim: true },
     submittedAt: { type: Date, default: null },

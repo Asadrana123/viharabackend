@@ -106,6 +106,11 @@ const propertyLeadSchema = new mongoose.Schema(
     smsConsentAt: { type: Date, default: null },
 
     eventId: { type: String, default: "" },
+    // Browser data Meta matches a lead on, saved at submit time (services/leads/buyBox.js trackingFrom)
+    fbp: { type: String, default: "" },
+    fbc: { type: String, default: "" },
+    clientIp: { type: String, default: "" },
+    clientUserAgent: { type: String, default: "" },
     // Extra questions added to the form in Admin → Landing Pages: [{ question, answer }].
     extraAnswers: formAnswerSchemaDef,
 

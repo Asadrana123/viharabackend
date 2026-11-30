@@ -111,6 +111,14 @@ function maskPhone(phone) {
   if (d.length < 7) return "•••";
   return d.length === 10 ? `(${d.slice(0, 3)}) •••-${d.slice(-4)}` : `•••-${d.slice(-4)}`;
 }
+/** "+14105552291" → "(410) 555-2291" (v4: the tab shows full numbers to admins, so the team can call and text from the lead panel). */
+function formatPhone(phone) {
+  if (!phone) return null;
+  const d = phoneKey(phone);
+  return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : String(phone).trim() || null;
+}
+/** Email as typed, trimmed; null when it isn't an address. */
+const formatEmail = (email) => (email && String(email).includes("@") ? String(email).trim() : null);
 /** "jane.doe@gmail.com" → "j•••@gmail.com" */
 function maskEmail(email) {
   if (!email || !String(email).includes("@")) return null;
@@ -165,6 +173,6 @@ function buyerType(v) {
 module.exports = {
   TZ, pacificDate, addDays, pacificDayStart, toDate,
   slugFromUrl, channelFromGa4, channelFromLead, awarenessFromAudiences,
-  phoneKey, emailKey, e164, maskPhone, maskEmail,
+  phoneKey, emailKey, e164, maskPhone, maskEmail, formatPhone, formatEmail,
   toStatus, stateCode, buyerType,
 };

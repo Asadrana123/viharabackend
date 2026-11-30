@@ -14,6 +14,7 @@
 const { DateTime } = require("luxon");
 const { runReport, gaConfigured, PROPERTY_TIMEZONE } = require("../../analytics/gaInsightsService");
 const PfGa4PageDay = require("../../../model/propertyFunnel/pfGa4PageDayModel");
+const PfGa4UtmDay = require("../../../model/propertyFunnel/pfGa4UtmDayModel");
 const { pacificDate, addDays, TZ } = require("../pfCore");
 
 const PATHS = ["/listing/", "/auction/", "/deal", "/blogs/", "/blog/"];
@@ -73,7 +74,41 @@ async function syncGa4({ days = 2, now = new Date() } = {}) {
   const out = toPacificDays(rows, minDate);
   await PfGa4PageDay.deleteMany({ date: { $gte: minDate } });
   if (out.length) await PfGa4PageDay.insertMany(out, { ordered: false });
-  return `GA4: ${out.length} page-day rows (${minDate} to ${to}, Pacific)`;
+  const links = await syncLinkVisits({ minDate });
+  return `GA4: ${out.length} page-day rows, ${links} link-day rows (${minDate} to ${to}, Pacific)`;
+}
+
+/**
+ * Visits per UTM link → pf_ga4_utm_days. Our links carry utm_id=lk-xxxxxx, which GA4 reports as sessionCampaignId.
+ * Any landing page counts. By hour like the page rows, so days are Pacific; the window is rebuilt whole.
+ */
+async function syncLinkVisits({ minDate }) {
+  const rows = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const page = await runReport({
+      dimensions: ["dateHour", "sessionCampaignId", "sessionSourceMedium", "sessionManualTerm"],
+      metrics: ["sessions"],
+      dateRanges: [{ startDate: minDate, endDate: "today" }],
+      dimensionFilter: { filter: { fieldName: "sessionCampaignId", stringFilter: { matchType: "BEGINS_WITH", value: "lk-" } } },
+      limit: PAGE,
+      offset,
+    });
+    rows.push(...page);
+    if (page.length < PAGE) break;
+  }
+  const m = new Map();
+  for (const r of rows) {
+    const date = pacificDateOfHour(r.dateHour);
+    if (date < minDate) continue;
+    const term = r.sessionManualTerm === "(not set)" ? "" : r.sessionManualTerm || "";
+    const k = `${date}|${r.sessionCampaignId}|${r.sessionSourceMedium || ""}|${term}`;
+    const g = m.get(k) || { date, campaignId: r.sessionCampaignId, sourceMedium: r.sessionSourceMedium || "", term, sessions: 0 };
+    g.sessions += r.sessions || 0;
+    m.set(k, g);
+  }
+  await PfGa4UtmDay.deleteMany({ date: { $gte: minDate } });
+  if (m.size) await PfGa4UtmDay.insertMany([...m.values()], { ordered: false });
+  return m.size;
 }
 
 module.exports = { syncGa4, toPacificDays, pacificDateOfHour, normalizePath };

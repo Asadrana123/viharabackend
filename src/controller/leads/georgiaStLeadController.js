@@ -1,4 +1,5 @@
 // controller/georgiaStLeadController.js
+const { trackingFrom } = require("../../services/leads/buyBox");
 const catchAsyncError = require("../../middleware/catchAsyncError");
 const ErrorHandler = require("../../utils/errorhandler");
 const GeorgiaStLead = require("../../model/leads/georgiaStLeadModel");
@@ -69,6 +70,7 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
       consentText: consentText || "",
       consentTimestamp: consentTimestamp ? new Date(consentTimestamp) : null,
       eventId: eventId || "",
+      ...trackingFrom(req),
     });
   } catch (err) {
     if (err && err.code === 11000) {

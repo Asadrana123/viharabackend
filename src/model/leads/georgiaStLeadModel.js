@@ -61,6 +61,11 @@ const georgiaStLeadSchema = new mongoose.Schema(
     consentTimestamp: { type: Date, default: null },
 
     eventId: { type: String, default: "" },
+    // Browser data Meta matches a lead on, saved at submit time (services/leads/buyBox.js trackingFrom)
+    fbp: { type: String, default: "" },
+    fbc: { type: String, default: "" },
+    clientIp: { type: String, default: "" },
+    clientUserAgent: { type: String, default: "" },
 
     // FullEnrich reverse-email/phone profile (null when enrichment returns nothing).
     enrichment: { type: mongoose.Schema.Types.Mixed, default: null },

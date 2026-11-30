@@ -47,9 +47,10 @@ const hashPhone = (phone) => {
  * @param {string}  [params.eventSourceUrl] URL the event fired on
  * @param {Object}  [params.userData]       { email, phone, clientIpAddress, clientUserAgent, fbp, fbc }
  * @param {Object}  [params.customData]     Custom params (market, market_status, flips_per_year, ...)
+ * @param {boolean} [params.mirror=true]    false = don't also send the mirrored "Lead" copy (Property Funnel lead stages)
  * @returns {Promise<{ success: boolean, response?: any, error?: string }>}
  */
-const sendEvent = async ({ eventName, eventId, eventSourceUrl, userData = {}, customData = {} }) => {
+const sendEvent = async ({ eventName, eventId, eventSourceUrl, userData = {}, customData = {}, mirror = true }) => {
   // Reject malformed names before they ever hit Meta (Issues 2 & 3).
   if (!isValidEventName(eventName)) {
     console.error("[MetaCAPI] Skipped — invalid event_name:", eventName);
@@ -81,7 +82,7 @@ const sendEvent = async ({ eventName, eventId, eventSourceUrl, userData = {}, cu
 
   const eventTime = Math.floor(Date.now() / 1000);
   const payload = {
-    data: [eventName, ...mirroredNames(eventName)].map((name) => ({
+    data: [eventName, ...(mirror ? mirroredNames(eventName) : [])].map((name) => ({
       event_name: name,
       event_time: eventTime,
       event_id: eventId,

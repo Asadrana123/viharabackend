@@ -30,7 +30,16 @@ const PfClarityPageDay = require("../../model/propertyFunnel/pfClarityPageDayMod
 const PfBlogPost = require("../../model/propertyFunnel/pfBlogPostModel");
 const PfSocialPost = require("../../model/propertyFunnel/pfSocialPostModel");
 const PfPropertyLink = require("../../model/propertyFunnel/pfPropertyLinkModel");
+const AuctionRound = require("../../model/bidding/auctionRoundModel");
+const PfLeadStage = require("../../model/propertyFunnel/pfLeadStageModel");
 const PfSyncRun = require("../../model/propertyFunnel/pfSyncRunModel");
+const PfUtmLink = require("../../model/propertyFunnel/pfUtmLinkModel");
+const PfGa4UtmDay = require("../../model/propertyFunnel/pfGa4UtmDayModel");
+const PfLeadOwner = require("../../model/propertyFunnel/pfLeadOwnerModel");
+const PfLeadTask = require("../../model/propertyFunnel/pfLeadTaskModel");
+const PfSaleTask = require("../../model/propertyFunnel/pfSaleTaskModel");
+const PfSaleSetting = require("../../model/propertyFunnel/pfSaleSettingModel");
+const { loadPastMatches } = require("./pastMatches");
 const { toStatus, stateCode, toDate, phoneKey, emailKey, e164 } = require("./pfCore");
 
 // The two properties that still have their own lead collections.
@@ -60,6 +69,19 @@ async function loadProperties() {
   });
 }
 
+/** Every auction round per property (the bidding floor's record), oldest first, keyed by listing slug. */
+async function loadRounds(properties) {
+  const slugById = new Map(properties.map((p) => [p._id, p.id]));
+  const rows = await AuctionRound.find({ productId: { $in: [...slugById.keys()] } })
+    .select("productId roundNumber auctionStartDate closedAt winnerId totalBids").sort({ roundNumber: 1 }).lean();
+  const out = new Map();
+  for (const r of rows) {
+    const slug = slugById.get(String(r.productId));
+    if (slug) out.set(slug, [...(out.get(slug) || []), { round: r.roundNumber, saleDate: r.auctionStartDate || null, closedAt: r.closedAt || null, won: !!r.winnerId, totalBids: r.totalBids || 0 }]);
+  }
+  return out;
+}
+
 async function loadRegistrations(since, productIdToSlug) {
   const rows = await AuctionRegistration.find({ status: { $in: COUNTED_REGISTRATION_STATUSES }, submittedAt: { $gte: since } })
     .select("auctionId userId email mobilePhone phoneNormalized submittedAt firstTouch")
@@ -78,7 +100,7 @@ async function loadRegistrations(since, productIdToSlug) {
 
 const utmOf = (t = {}) => ({
   utm_source: t.utm_source || "", utm_medium: t.utm_medium || "", utm_campaign: t.utm_campaign || "",
-  utm_content: t.utm_content || "", utm_id: t.utm_id || "", ad_id: t.ad_id || "",
+  utm_content: t.utm_content || "", utm_term: t.utm_term || "", utm_id: t.utm_id || "", ad_id: t.ad_id || "",
 });
 
 /** Every lead per property since `since`, in one shape. `kind` drives the source label and channel. */
@@ -128,19 +150,60 @@ async function loadContactHistory(phoneKeys, emails) {
   const contacts = phones.length ? await VtextContact.find({ phoneE164: { $in: phones } }).select("phoneE164 optOut").lean() : [];
   const [messages, calls, emailEvents] = await Promise.all([
     contacts.length
-      ? VtextMessage.find({ contactId: { $in: contacts.map((c) => c._id) } }).select("contactId direction status createdAt sentAt origin").lean()
+      ? VtextMessage.find({ contactId: { $in: contacts.map((c) => c._id) } }).select("contactId direction status createdAt sentAt origin body").lean()
       : [],
     phones.length
-      ? CallLog.find({ phone: { $in: [...phones, ...phoneKeys] } }).select("phone startedAt createdAt durationSeconds endedReason transcript").lean()
+      ? CallLog.find({ phone: { $in: [...phones, ...phoneKeys] } }).select("phone startedAt createdAt durationSeconds endedReason transcript summary recordingUrl structuredData grade").lean()
       : [],
     emails.length ? EmailEvent.find({ email: { $in: emails } }).select("email event subject messageId date").lean() : [],
   ]);
   return { contacts, messages, calls, emailEvents };
 }
 
+/**
+ * Outreach health (Data health → Outreach health): when each pipe last did its job, read live from our own logs.
+ * Prajwal's version comes from the nurture kit's health check; ours has no cron to watch, so the rule is simply
+ * how long ago the last text, call, email or new lead was. ok under 2 days, warn under 5, down after.
+ */
+async function loadPipelines(now = new Date()) {
+  const lastOf = async (Model, filter, field) => {
+    const r = await Model.findOne(filter).sort({ [field]: -1 }).select(field).lean();
+    return r && r[field] ? new Date(r[field]) : null;
+  };
+  const [lead1, lead2, lead3, text, call, email, adsRun] = await Promise.all([
+    lastOf(PropertyLead, { isQaTest: { $ne: true } }, "createdAt"),
+    lastOf(FacebookFormLead, { isQaTest: { $ne: true } }, "createdAt"),
+    lastOf(RensselaerAveLead, {}, "createdAt"),
+    lastOf(VtextMessage, { direction: "out", status: { $in: ["sent", "delivered", "read"] } }, "sentAt"),
+    lastOf(CallLog, {}, "startedAt"),
+    lastOf(EmailEvent, {}, "date"),
+    PfSyncRun.findOne({ source: /ads/i }).lean(),
+  ]);
+  const lead = [lead1, lead2, lead3].filter(Boolean).sort((a, b) => b - a)[0] || null;
+  const days = (d) => (d ? (now - d) / 86400000 : Infinity);
+  const check = (id, name, last, what) => {
+    const d = days(last);
+    const status = d < 2 ? "ok" : d < 5 ? "warn" : "down";
+    const ago = last ? (d < 1 ? "today" : `${Math.floor(d)} day${Math.floor(d) === 1 ? "" : "s"} ago`) : null;
+    return {
+      id, name, status, lastOkAt: last ? last.toISOString() : null,
+      detail: last ? (status === "ok" ? `Last ${what} ${ago}.` : `No ${what} since ${ago}. Check that it is still running.`) : `No ${what} on record.`,
+    };
+  };
+  const adsAt = adsRun && adsRun.lastSuccess ? new Date(adsRun.lastSuccess) : null;
+  return [
+    check("intake", "New leads", lead, "new lead"),
+    check("sms", "VText texts", text, "text sent"),
+    check("call", "Maya calls", call, "call"),
+    check("email", "Brevo emails", email, "email event"),
+    { ...check("meta", "Meta ads sync", adsAt, "ads sync"), status: !adsAt ? "down" : adsRun.ok === false ? "down" : days(adsAt) < 1 ? "ok" : "warn" },
+  ];
+}
+
 /** Everything the page needs for [minDate, today]. `since` = the first instant of minDate, Pacific. */
-async function loadInputs({ since, minDate }) {
-  const [properties, extraLinks, ads, adDays, adLinks, adSetStages, ga4Rows, clarityRows, blogPosts, socialPosts, syncRuns] = await Promise.all([
+async function loadInputs({ since, minDate, now = new Date() }) {
+  const [properties, extraLinks, ads, adDays, adLinks, adSetStages, ga4Rows, clarityRows, blogPosts, socialPosts, syncRuns,
+    utmLinks, ga4UtmRows, leadOwners, leadTasks, saleTasks, saleSettings, adLifetime, leadStages] = await Promise.all([
     loadProperties(),
     PfPropertyLink.find().sort({ sort: 1, label: 1 }).lean(),
     PfAd.find().lean(),
@@ -150,8 +213,18 @@ async function loadInputs({ since, minDate }) {
     PfGa4PageDay.find({ date: { $gte: minDate } }).lean(),
     PfClarityPageDay.find({ date: { $gte: minDate } }).lean(),
     PfBlogPost.find().lean(),
-    PfSocialPost.find({ publishedAt: { $gte: minDate } }).lean(),
+    // The window's posts, plus every post linked to a property at any age (Property → Content is all time).
+    PfSocialPost.find({ $or: [{ publishedAt: { $gte: minDate } }, { propertyId: { $ne: null } }] }).lean(),
     PfSyncRun.find().lean(),
+    PfUtmLink.find().sort({ createdAt: -1 }).lean(),
+    PfGa4UtmDay.find({ date: { $gte: minDate } }).lean(),
+    PfLeadOwner.find().lean(),
+    // Open tasks, plus ones done in the window.
+    PfLeadTask.find({ $or: [{ doneAt: null }, { doneAt: { $gte: since } }] }).lean(),
+    PfSaleTask.find({ $or: [{ doneAt: null }, { doneAt: { $gte: new Date(Date.now() - 60 * 86400000) } }] }).lean(),
+    PfSaleSetting.find().lean(),
+    PfAdDay.aggregate([{ $group: { _id: "$adId", spend: { $sum: "$spend" }, impressions: { $sum: "$impressions" }, clicks: { $sum: "$clicks" }, leads: { $sum: "$metaLeads" }, firstDay: { $min: "$date" } } }]),
+    PfLeadStage.find().lean(),
   ]);
   const productIdToSlug = new Map(properties.map((p) => [p._id, p.id]));
   const adProps = new Map();
@@ -163,8 +236,12 @@ async function loadInputs({ since, minDate }) {
   const emails = [...new Set(leads.map((l) => emailKey(l.email)).filter(Boolean))];
   const [signedUpEmails, history] = await Promise.all([loadSignedUpEmails(emails), loadContactHistory(phoneKeys, emails)]);
 
+  const ownerByLead = new Map(leadOwners.map((o) => [o.leadId, o.owner]));
+  const pastMatches = await loadPastMatches({ funnelProps: properties, adProps, adSingleProperty, ownerByLead, now }).catch((e) => { console.error("past matches failed:", e.message); return null; });
+
   return {
-    properties, extraLinks, ads, adDays, adLinks, adSetStages, ga4Rows, clarityRows, blogPosts, socialPosts, syncRuns,
+    pastMatches, properties, extraLinks, ads, adDays, adLinks, adSetStages, ga4Rows, clarityRows, blogPosts, socialPosts, syncRuns,
+    utmLinks, ga4UtmRows, leadOwners, leadTasks, saleTasks, saleSettings, adLifetime, leadStages, pipelines: await loadPipelines(now), rounds: await loadRounds(properties),
     registrations, leads, signedUpEmails, ...history,
   };
 }

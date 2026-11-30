@@ -28,6 +28,21 @@ function propertyOf(text, listings) {
   return hit ? hit.slug : null;
 }
 
+/** Video / Carousel / Image / Text from Zernio's mediaType and mediaItems (checked on real posts 26 Nov 2026). */
+function formatOf(p) {
+  const items = p.mediaItems || [];
+  const t = `${p.mediaType || ""} ${p.mediaProductType || ""}`.toLowerCase();
+  if (/carousel|album/.test(t) || items.length > 1) return items.length === 1 && items[0].type === "video" ? "Video" : "Carousel";
+  if (/video|reel/.test(t) || items.some((i) => i.type === "video")) return "Video";
+  if (/image|photo/.test(t) || items.length === 1) return "Image";
+  return !items.length && !p.mediaType ? "Text" : null;
+}
+/** Reel / Story / Feed from Zernio's mediaProductType. */
+function placementOf(p) {
+  const t = String(p.mediaProductType || "").toUpperCase();
+  return t === "REELS" ? "Reel" : t === "STORY" ? "Story" : t ? "Feed" : null;
+}
+
 function toRow(p, listings) {
   const a = p.analytics || {};
   const parts = ["likes", "comments", "shares", "saves"].filter((k) => typeof a[k] === "number");
@@ -45,6 +60,14 @@ function toRow(p, listings) {
     engagement: parts.length ? parts.reduce((s, k) => s + a[k], 0) : null,
     clicks: numOrNull(a.clicks),
     videoViews: String(p.mediaType || "").toLowerCase() === "video" && a.views > 0 ? a.views : null,
+    format: formatOf(p),
+    placement: placementOf(p),
+    shares: numOrNull(a.shares),
+    saves: numOrNull(a.saves),
+    avgWatchSec: a.igReelsAvgWatchTime > 0 ? Math.round(a.igReelsAvgWatchTime / 100) / 10 : null, // ms → s, one decimal
+    skipRate: a.reelsSkipRate > 0 ? a.reelsSkipRate : null,
+    durationSec: numOrNull(a.videoDurationSeconds),
+    creativeId: p.latePostId ? String(p.latePostId) : null,
   };
 }
 
@@ -54,7 +77,7 @@ async function syncZernioPosts({ now = new Date() } = {}) {
   const listings = await Product.find({ slug: { $nin: [null, ""] } }).select("slug street").lean();
   const posts = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
-    const data = await zernio.request("get", "/v1/analytics", { params: { fromDate: from, toDate: to, limit: 100, page, sortBy: "date", order: "desc" } });
+    const data = await zernio.request("get", "/v1/analytics", { params: { fromDate: from, toDate: to, limit: 100, page, sortBy: "date", order: "desc", view: "full" } });
     posts.push(...(data.posts || []));
     const pages = data.pagination && data.pagination.pages;
     if (!pages || page >= pages) break;
@@ -75,4 +98,4 @@ async function syncZernioPosts({ now = new Date() } = {}) {
   return `${rows.length} organic posts, last 90 days (${rows.filter((r) => r.propertyId).length} about a property)`;
 }
 
-module.exports = { syncZernioPosts, toRow, propertyOf };
+module.exports = { syncZernioPosts, toRow, propertyOf, formatOf, placementOf };
