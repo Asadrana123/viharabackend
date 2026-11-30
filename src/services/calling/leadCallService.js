@@ -63,6 +63,9 @@ const dispatchRegistrationCall = async (lead = {}) => {
     form: (lead.form || "").toString().trim(),
     language: lead.language === "es" ? "es" : "en",
     isFollowUp: !!lead.isFollowUp,
+    // A callback: the language its first call ended in ("" = as before). Fixed language, no menu.
+    callLanguage: lead.callLanguage === "es" || lead.callLanguage === "en" ? lead.callLanguage : "",
+    isCallback: !!lead.isCallback,
   };
 
   // Per-lead prompt override wins (e.g. 449 Georgia St auction); else universal.

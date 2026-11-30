@@ -40,6 +40,10 @@ const callbackRequestSchema = new mongoose.Schema(
 
     source: { type: String, default: "human-requested-callback" },
     note: { type: String, default: "" },
+    // The call it was booked on, and that call's form language (Spanish funnel). At dial time the language the
+    // call ENDED in (CallLog.callLanguage) wins, so a Spanish caller gets a Spanish callback.
+    sourceCallId: { type: String, default: "" },
+    language: { type: String, default: "" },
     timezone: { type: String, default: "" }, // used only for the 1:32 PM retries
 
     requestedDelayMinutes: { type: Number, default: null },

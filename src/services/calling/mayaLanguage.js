@@ -45,10 +45,12 @@ function wantsLanguageMenu(person = {}) {
 
 // ── Spanish words ─────────────────────────────────────────────────────────────
 
-function spanishLines({ propertyShort, isFollowUp }) {
+function spanishLines({ propertyShort, isFollowUp, isCallback = false }) {
   const what = propertyShort ? `${propertyShort}, la propiedad que vio` : "la propiedad que vio";
   return {
-    firstMessage: isFollowUp
+    firstMessage: isCallback
+      ? `Hola {{prospect_name}}, soy Maya, la asistente de inteligencia artificial de Vihara. Le llamo de nuevo, como me pidió, por ${what}. ¿Es buen momento?`
+      : isFollowUp
       ? `Hola {{prospect_name}}, soy Maya, la asistente de inteligencia artificial de Vihara. Le llamo de nuevo por ${what}. ¿Tiene un minuto?`
       : `Hola {{prospect_name}}, soy Maya, la asistente de inteligencia artificial de Vihara. Le llamo por ${what}. ¿Tiene un minuto para confirmar unos datos?`,
     voicemailMessage: `Hola {{prospect_name}}, soy Maya, la asistente de inteligencia artificial de Vihara. Le llamo por ${what}. Le enviamos su ficha por correo. Le vuelvo a llamar pronto. ¡Hasta luego!`,
@@ -205,6 +207,21 @@ function withLanguageMenu(base, { assistantId, language, fullName, propertyShort
 }
 
 /**
+ * A call in one fixed language, no menu: a callback goes in the language the first call ended in (Prajwal,
+ * 1 Dec 2026: a Spanish caller never gets an English callback). English = the call as it is today.
+ * @param {object} base  buildAssistantOverrides' result (English)
+ * @param {object} o
+ * @param {"en"|"es"} o.language
+ * @param {string} [o.propertyShort]
+ * @param {boolean} [o.isFollowUp]
+ * @param {boolean} [o.isCallback]
+ */
+function inLanguage(base, { language, propertyShort = "", isFollowUp = false, isCallback = false }) {
+  if (language !== "es") return base;
+  return overridesIn(base, "es", spanishLines({ propertyShort, isFollowUp, isCallback }));
+}
+
+/**
  * The language a finished call ended in: the form language, switched by any handoff the model made.
  * @param {object} message  Vapi end-of-call-report message
  * @returns {"en"|"es"|""}  "" when the call had no language menu
@@ -224,4 +241,4 @@ function callLanguageOf(message = {}) {
   return lang;
 }
 
-module.exports = { wantsLanguageMenu, withLanguageMenu, callLanguageOf, spanishLines, MENU_LINE, HANDOFF_NAME, SPANISH_BLOCK };
+module.exports = { wantsLanguageMenu, withLanguageMenu, inLanguage, callLanguageOf, spanishLines, MENU_LINE, HANDOFF_NAME, SPANISH_BLOCK };

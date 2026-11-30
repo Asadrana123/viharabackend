@@ -54,7 +54,7 @@ test("the West Hollywood sample: the opening line, book-by and sale time match t
   assert.equal(sheet.deal.saleType, "Bank-owned");
   assert.equal(sheet.buyer.phone, "(310) 555-0122");
   assert.equal(sheet.advisor, null); // buyers never see an advisor's name (v3)
-  assert.equal(p.ADVISOR_NAME, undefined);
+  assert.equal(p.ADVISOR_NAME, "a Vihara advisor"); // never empty: 293 would fall back to "Vin"
 });
 
 test("later and just-looking buyers get no booking link or book-by date", () => {

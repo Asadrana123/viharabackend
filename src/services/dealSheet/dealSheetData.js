@@ -184,7 +184,8 @@ function emailParams(sheet, lead) {
     // The key rides in the path (ref.key), so the link has no "?" and /b/ can still fill in name and email.
     BOOKING_URL: now ? `${getSiteUrl()}/b/${encodeURIComponent(lead.ref)}.${bookKey(lead.dealSheet.token)}` : undefined,
     CALL_HOLD_DATE: now ? bookByLabel(d) || undefined : undefined,
-    ADVISOR_NAME: v?.name,
+    // Buyers never see an advisor's name (Prajwal, 1 Dec 2026): without it, 293 falls back to "Vin".
+    ADVISOR_NAME: v?.name || "a Vihara advisor",
     HEADLINE_VALUE: head.value,
     HEADLINE_LABEL: head.label,
     YOUR_PRICE: fmt(price),

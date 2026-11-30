@@ -19,6 +19,7 @@
 
 const { DateTime } = require("luxon");
 const CallbackRequest = require("../../model/calling/callbackRequestModel");
+const CallLog = require("../../model/calling/callLogModel");
 const { callTimezone } = require("../../utils/areaCodeTimezone");
 const { resolvePromptConfig } = require("./vapiPromptService");
 
@@ -278,6 +279,8 @@ async function createCallbackRequest(args = {}) {
     source: args.source || "human-requested-callback",
     note: args.note || "",
     timezone: args.timezone || "",
+    sourceCallId: args.sourceCallId || "",
+    language: args.language === "es" || args.language === "en" ? args.language : "",
     requestedDelayMinutes: delayMinutes,
     callAt,
     nextCallAt: callAt, // first dial is at the exact time asked for
@@ -336,8 +339,23 @@ function spokenConfirmation(callback) {
  * rebuilt at dial time so it carries the property's current facts. `leadId` carries the callback
  * id purely for logging.
  */
+// The language the callback goes in: what the first call ended in (CallLog.callLanguage, saved by the end-of-call
+// report), else the language that call started in. "" = no language info (not a /deal call): as before.
+async function callbackLanguage(cb) {
+  if (cb.sourceCallId) {
+    try {
+      const log = await CallLog.findOne({ vapiCallId: cb.sourceCallId }).select("callLanguage").lean();
+      if (log?.callLanguage) return log.callLanguage;
+    } catch (err) {
+      console.error("[callback] call language lookup failed (non-fatal):", err.message);
+    }
+  }
+  return cb.language || "";
+}
+
 async function buildBurstPayload(cb) {
   return {
+    callLanguage: await callbackLanguage(cb),
     leadId: cb._id,
     fullName: cb.fullName,
     email: cb.email,

@@ -148,6 +148,7 @@ const handleVapiWebhook = catchAsyncError(async (req, res, next) => {
         note: tc.args.note || "",
         timezone: tc.args.timezone || metadata.timezone || "",
         sourceCallId: call.id || "",
+        language: metadata.language || "", // the form language; the callback follows the call's final language
         delayMinutes: tc.args.delayMinutes,
         callAtISO: tc.args.callAtISO,
       });

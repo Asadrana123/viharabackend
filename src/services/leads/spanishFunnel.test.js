@@ -151,3 +151,19 @@ test("callLanguageOf: form language, switched by a handoff tool call only", () =
   assert.strictEqual(callLanguageOf({ call: { metadata: { languageMenu: true, language: "es" } }, messages: [] }), "es");
   assert.strictEqual(callLanguageOf({ call: { metadata: { languageMenu: false, language: "es" } } }), "es");
 });
+
+test("callback in Spanish: Spanish Maya straight away, no menu", () => {
+  const { inLanguage } = require("../calling/mayaLanguage");
+  const o = inLanguage(base, { language: "es", propertyShort: "Loma Vista", isCallback: true });
+  assert.match(o.firstMessage, /^Hola \{\{prospect_name\}\}, soy Maya.*como me pidió, por Loma Vista/);
+  assert.strictEqual(o.voice.language, "es");
+  assert.strictEqual(o.keypadInputPlan, undefined);
+  assert.strictEqual(o.model.tools.some((t) => t.type === "handoff"), false);
+  assert.strictEqual(inLanguage(base, { language: "en", isCallback: true }), base);
+});
+
+test("deal sheet email: ADVISOR_NAME is never empty (293 would say Vin)", () => {
+  const { buildSheetData, emailParams } = require("../dealSheet/dealSheetData");
+  const lead = { ref: "VH-AAAA", fullName: "Ana Lopez", timeline: "30d", dealSheet: { token: "tok123456789" }, createdAt: new Date() };
+  assert.strictEqual(emailParams(buildSheetData(lead, elPaso), lead).ADVISOR_NAME, "a Vihara advisor");
+});
