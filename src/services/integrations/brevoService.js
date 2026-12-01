@@ -246,6 +246,12 @@ const buildPropertyLeadAttributes = (lead) => ({
   ...(lead.needsFinancing === "yes" && lead.preApproved === true ? { BUYER_TIER: "hot" } : {}),
   // /deal form (Spanish funnel): the form's language, "EN" or "ES". Other forms leave it alone.
   ...(lead.language ? { LANGUAGE: lead.language === "es" ? "ES" : "EN" } : {}),
+  // Where they came from (same fields as the Buyer List), so radio (utm_source=audiogo) and Meta leads can be told
+  // apart in Brevo. Only sent when known, so a later sign-up without UTMs never blanks them.
+  ...(lead.firstTouch?.utm_source ? { SOURCE_FIRST: lead.firstTouch.utm_source } : {}),
+  ...(lead.firstTouch?.utm_campaign ? { CAMPAIGN_FIRST: lead.firstTouch.utm_campaign } : {}),
+  ...(lead.lastTouch?.utm_source ? { SOURCE_LAST: lead.lastTouch.utm_source } : {}),
+  ...(lead.lastTouch?.utm_campaign ? { CAMPAIGN_LAST: lead.lastTouch.utm_campaign } : {}),
   ...buildSmsAttributes(lead),
 });
 

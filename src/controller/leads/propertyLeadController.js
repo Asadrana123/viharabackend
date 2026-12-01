@@ -316,6 +316,8 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
       smsOptInAt: lead.smsConsentAt,
       smsOptInUrl: auctionPageUrl(slug),
       ...(isDeal && { language: lead.language }), // LANGUAGE = EN / ES
+      firstTouch: lead.firstTouch, // SOURCE_FIRST / CAMPAIGN_FIRST
+      lastTouch: lead.lastTouch, // SOURCE_LAST / CAMPAIGN_LAST
     }).catch((e) => console.error(`[brevo-sync:${slug}] failed:`, e.message));
 
     // Vtext's own automated signup text — independent of and in addition to

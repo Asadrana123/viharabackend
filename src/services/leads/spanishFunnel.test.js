@@ -171,3 +171,15 @@ test("deal sheet email: ADVISOR_NAME is never empty (293 would say Vin)", () => 
   const lead = { ref: "VH-AAAA", fullName: "Ana Lopez", timeline: "30d", dealSheet: { token: "tok123456789" }, createdAt: new Date() };
   assert.strictEqual(emailParams(buildSheetData(lead, elPaso), lead).ADVISOR_NAME, "a Vihara advisor");
 });
+
+test("Brevo: property leads carry where they came from (radio = audiogo)", () => {
+  const a = buildPropertyLeadAttributes({
+    fullName: "Ana",
+    firstTouch: { utm_source: "facebook", utm_campaign: "weho-meta" },
+    lastTouch: { utm_source: "audiogo", utm_campaign: "weho-radio" },
+  });
+  assert.strictEqual(a.SOURCE_FIRST, "facebook");
+  assert.strictEqual(a.SOURCE_LAST, "audiogo");
+  assert.strictEqual(a.CAMPAIGN_LAST, "weho-radio");
+  assert.strictEqual("SOURCE_LAST" in buildPropertyLeadAttributes({ fullName: "Ana", lastTouch: {} }), false);
+});
