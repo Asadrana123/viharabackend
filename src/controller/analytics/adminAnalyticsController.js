@@ -119,3 +119,20 @@ exports.getMarketingPerformance = catchAsyncError(async (req, res, next) => {
         next(new Errorhandler("Could not load numbers from Zernio right now. Try again in a minute.", 502));
     }
 });
+
+// Areas view: each property's area numbers (Signal Terminal, government data only) next to our own results
+// there (Meta spend, visits, leads, registrations) for the last N days. Reads our database only.
+//   GET /api/v1/admin-analytics/marketing/areas?days=30|60|90
+const { getMarketingAreas } = require("../../services/marketing/marketingAreasService");
+const AREA_DAYS = [30, 60, 90];
+
+exports.getMarketingAreas = catchAsyncError(async (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    const days = AREA_DAYS.includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+    try {
+        res.status(200).json({ success: true, ...(await getMarketingAreas({ days })) });
+    } catch (error) {
+        console.error("[admin-analytics] Marketing areas failed:", error);
+        next(new Errorhandler("Could not build the area table right now. Try again in a minute.", 500));
+    }
+});
