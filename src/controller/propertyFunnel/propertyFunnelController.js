@@ -147,3 +147,36 @@ exports.saveFunnelAdMapping = catchAsyncError(async (req, res, next) =>
 // Sending to Meta (the lead-stage buttons and Fix in Meta) is not connected: it needs a real test against Meta first.
 exports.notConnected = (what) => (req, res) =>
   res.status(501).json({ success: false, message: `${what} isn't connected yet.`, error: `${what} isn't connected yet.` });
+
+// ---------------------------------------------------------------- area facts (Signal Terminal, government data only)
+//   GET  /api/v1/admin-analytics/property-funnel/area-facts          { upload, properties: { <slug>: { facts, hidden, ... } } }
+//   POST /api/v1/admin-analytics/property-funnel/area-facts/upload   multipart "file": area-facts-YYYY-MM.zip (or .csv)
+// A file with any bad row is refused whole: { success: false, error, problems: [...] }, and the old month stays.
+const areaFacts = require("../../services/propertyFunnel/areaFactsService");
+
+exports.getFunnelAreaFacts = catchAsyncError(async (req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    return res.status(200).json({ success: true, ...(await areaFacts.getAreaFacts()) });
+  } catch (error) {
+    console.error("[property-funnel] area facts read failed:", error);
+    return next(new Errorhandler("Could not read the area numbers right now. Try again in a minute.", 500));
+  }
+});
+
+exports.uploadFunnelAreaFacts = catchAsyncError(async (req, res, next) => {
+  if (!req.file) {
+    return res.status(400).json({ success: false, error: "Choose the area-facts zip from the Drive folder first.", message: "No file" });
+  }
+  try {
+    const by = [req.user && req.user.name, req.user && req.user.last_name].filter(Boolean).join(" ") || (req.user && req.user.email) || null;
+    const upload = await areaFacts.uploadAreaFacts(req.file.buffer, req.file.originalname, by);
+    return res.status(200).json({ success: true, upload });
+  } catch (error) {
+    if (error instanceof areaFacts.AreaFactsError) {
+      return res.status(400).json({ success: false, error: error.message, message: error.message, problems: error.problems });
+    }
+    console.error("[property-funnel] area facts upload failed:", error);
+    return next(new Errorhandler("Could not load that file right now. The old numbers are still in place. Try again in a minute.", 500));
+  }
+});
