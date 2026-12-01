@@ -84,3 +84,17 @@ test("v4: the two sends that touch Meta refuse a bad request for an admin (nothi
   assert.equal((await post("/leads/not-an-id/stage", { stage: "won" })).status, 400); // no revenue
   assert.equal((await post("/leads/not-an-id/stage", { stage: "qualified" })).status, 404); // no such lead
 });
+
+test("area facts: reading and uploading are admin-only; an admin upload with no file is refused before anything is saved", async () => {
+  const P = "/api/v1/admin-analytics/property-funnel/area-facts";
+  assert.equal((await fetch(base + P)).status, 401);
+  assert.equal((await fetch(base + P, { headers: as(BUYER) })).status, 403);
+  const up = (headers = {}, body) => fetch(base + P + "/upload", { method: "POST", headers, body });
+  assert.equal((await up()).status, 401);
+  assert.equal((await up(as(BUYER))).status, 403);
+  const form = new FormData();
+  form.append("note", "no file here");
+  const res = await up(as(ADMIN), form);
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /Choose the area-facts zip/);
+});

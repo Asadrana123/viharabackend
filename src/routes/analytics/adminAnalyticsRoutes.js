@@ -4,6 +4,9 @@ const { getSiteAnalytics, getPageAnalytics, getAudienceAnalytics, getMarketingPe
 const pf = require("../../controller/propertyFunnel/propertyFunnelController");
 const { getPropertyFunnel, getFunnelAdLinks, setFunnelAdLinks, setFunnelAdSetStage } = pf;
 
+const multer = require("multer");
+const areaFactsUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 40 * 1024 * 1024, files: 1 } });
+
 const router = express.Router();
 
 router.use(isAuthenticated, authorizeRoles("admin"));
@@ -32,5 +35,14 @@ router.patch("/property-funnel/sale-tasks/:id", pf.updateFunnelSaleTask);
 router.patch("/property-funnel/posts/:postId", pf.setFunnelPostProperty);
 router.post("/property-funnel/ads/:adId/mapping", pf.saveFunnelAdMapping);
 router.post("/property-funnel/ads/:adId/tracking-tags", pf.fixFunnelAdTags);
+// Signal Terminal area numbers: Asad's monthly area-facts zip (about 0.6 MB zipped, 22 MB of CSV).
+router.get("/property-funnel/area-facts", pf.getFunnelAreaFacts);
+router.post("/property-funnel/area-facts/upload", (req, res, next) =>
+  areaFactsUpload.single("file")(req, res, (err) => {
+    if (!err) return next();
+    const tooBig = err.code === "LIMIT_FILE_SIZE";
+    const msg = tooBig ? "That file is bigger than 40 MB. Upload the zip from the Drive folder, not something else." : "Couldn't read that upload. Try again.";
+    return res.status(400).json({ success: false, error: msg, message: msg });
+  }), pf.uploadFunnelAreaFacts);
 
 module.exports = router;
