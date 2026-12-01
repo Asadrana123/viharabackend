@@ -98,3 +98,9 @@ test("area facts: reading and uploading are admin-only; an admin upload with no 
   assert.equal(res.status, 400);
   assert.match((await res.json()).error, /Choose the area-facts zip/);
 });
+
+test("marketing areas table is admin-only", async () => {
+  const P = "/api/v1/admin-analytics/marketing/areas";
+  assert.equal((await fetch(base + P)).status, 401);
+  assert.equal((await fetch(base + P, { headers: as(BUYER) })).status, 403);
+});
