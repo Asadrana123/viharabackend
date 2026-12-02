@@ -6,6 +6,7 @@ const c = require("../../controller/studio/studioController");
 const cr = require("../../controller/studio/creativeController");
 const ugc = require("../../controller/studio/ugcController");
 const estimates = require("../../controller/studio/estimateController");
+const assets = require("../../controller/studio/assetBankController");
 
 const router = express.Router();
 // An editor's image of the property (D-047): held in memory, checked, then stored in the private bucket.
@@ -32,6 +33,10 @@ router.post("/creatives/:id/file", c.requireSyncKey, cr.confirmCreativeFile);
 router.post("/ugc/poll", c.requireSyncKey, ugc.pollUgc);
 router.post("/ugc/:id/file-link", c.requireSyncKey, ugc.ugcFileLink);
 router.post("/ugc/:id/file", c.requireSyncKey, ugc.confirmUgcFile);
+// The asset bank: the Creative OS copies every file it made into the bucket (controller/studio/assetBankController.js).
+router.post("/assets/known", c.requireSyncKey, assets.knownAssets);
+router.post("/assets/link", c.requireSyncKey, assets.assetLink);
+router.post("/assets", c.requireSyncKey, assets.recordAsset);
 
 // Editors and admins.
 router.use(isAuthenticated, authorizeRoles("editor", "admin"));
