@@ -57,7 +57,7 @@ async function watchJob(callId) {
       continue;
     }
     if (job.status !== lastStatus) {
-      console.log(`   ${new Date().toLocaleTimeString()}  ${job.status}${job.failureReason ? ` (${job.failureReason})` : ""}`);
+      console.log(`   ${new Date().toLocaleTimeString("en-US")}  ${job.status}${job.failureReason ? ` (${job.failureReason})` : ""}`);
       lastStatus = job.status;
     }
     if (FINAL.includes(job.status)) return job;

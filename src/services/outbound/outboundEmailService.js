@@ -58,9 +58,9 @@ const buildRecipientVars = (contact, property) => ({
   property_state: property?.state || "",
   listing_url: property?.slug ? listingPageUrl(property.slug) : "",
   auction_url: property?.slug ? auctionPageUrl(property.slug) : "",
-  start_bid: typeof property?.startBid === "number" ? `$${property.startBid.toLocaleString()}` : "",
-  auction_start: property?.auctionStartDate ? new Date(property.auctionStartDate).toLocaleString() : "",
-  auction_end: property?.auctionEndDate ? new Date(property.auctionEndDate).toLocaleString() : "",
+  start_bid: typeof property?.startBid === "number" ? `$${property.startBid.toLocaleString("en-US")}` : "",
+  auction_start: property?.auctionStartDate ? new Date(property.auctionStartDate).toLocaleString("en-US") : "",
+  auction_end: property?.auctionEndDate ? new Date(property.auctionEndDate).toLocaleString("en-US") : "",
   // Additive: only ever set on recipients created by the Enrichment Lists
   // feature (enrich.md decision #18) — always "" for Outbound's own launches.
   company: contact?.vars?.company || "",

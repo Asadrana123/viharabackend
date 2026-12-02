@@ -159,7 +159,9 @@ const rescheduleUrlOf = (uid) => (uid ? `https://cal.com/reschedule/${uid}` : ""
  */
 function reminderText({ name, startTime, timeZone, phoneE164, meetingUrl, uid, now = new Date() }) {
   const zone = zoneFor(timeZone, phoneE164);
-  const start = DateTime.fromJSDate(new Date(startTime), { zone });
+  // US English always: the lead is in the US. Left to the machine's own setting, a machine set to English (India)
+  // wrote "3:00 pm GMT-8" instead of "3:00 PM PST" (found 2026-12-02, the 3 Cal.com tests that failed on a laptop).
+  const start = DateTime.fromJSDate(new Date(startTime), { zone, locale: "en-US" });
   const local = DateTime.fromJSDate(now, { zone });
   // Rounded to 5 so a sweep that runs a minute late still says "30 minutes".
   const minutesLeft = Math.max(5, Math.round(start.diff(local, "minutes").minutes / 5) * 5);

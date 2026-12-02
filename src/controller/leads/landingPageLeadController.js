@@ -49,7 +49,7 @@ exports.createLead = catchAsyncError(async (req, res, next) => {
       'vin@vihara.ai',
       'Vihara',
       'New Lead Registered on Vihara',
-      getNewLeadEmail(name, phone, email, new Date(lead.createdAt).toLocaleString())
+      getNewLeadEmail(name, phone, email, new Date(lead.createdAt).toLocaleString("en-US"))
     );
 
     res.status(201).json({ success: true, lead });

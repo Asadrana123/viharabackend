@@ -1,3 +1,5 @@
+// Dates, times and numbers in US English whatever the machine's language (config/usLocale.js).
+require('./config/usLocale');
 const express = require('express');
 const bodyParser = require('body-parser');
 const cookieParser = require('cookie-parser');

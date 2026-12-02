@@ -152,7 +152,7 @@ function buildPropertyDetails(f) {
     if (f.parkingType) parking.push(f.parkingType);
 
     const lotFeatures = [];
-    if (f.lotSize) lotFeatures.push(`${f.lotSize.toLocaleString()} SqFt Lot`);
+    if (f.lotSize) lotFeatures.push(`${f.lotSize.toLocaleString("en-US")} SqFt Lot`);
 
     const constructionFeatures = [];
     if (f.landUse) constructionFeatures.push(f.landUse);

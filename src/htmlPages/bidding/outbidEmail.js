@@ -48,11 +48,11 @@ const getOutbidEmailTemplate = ({ name, propertyAddress, yourBid, newBid, auctio
         </tr>
         <tr>
           <td class="label">Your Last Bid</td>
-          <td class="value">$${yourBid.toLocaleString()}</td>
+          <td class="value">$${yourBid.toLocaleString("en-US")}</td>
         </tr>
         <tr>
           <td class="label">Current Highest Bid</td>
-          <td class="value new-bid">$${newBid.toLocaleString()}</td>
+          <td class="value new-bid">$${newBid.toLocaleString("en-US")}</td>
         </tr>
       </table>
       <p>Don't lose out! Place a higher bid now to stay in the running for this property.</p>
