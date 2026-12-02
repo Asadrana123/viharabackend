@@ -9,6 +9,8 @@
 // Covers both the central error handler and controllers that answer
 // res.status(500).json({ message: error.message }) themselves.
 
+const { hasAdminPanel } = require("../utils/adminAccess");
+
 const { logPath } = require("../utils/logPath");
 
 const GENERIC = "Something went wrong on our side. Please try again.";
@@ -16,7 +18,7 @@ const DETAIL_KEYS = ["message", "error", "details", "stack"];
 
 // Checked when the answer is sent, so the route's own auth has already run.
 const maySeeDetails = (req) =>
-  req.user?.role === "admin" || Boolean(req.advisor || req.facetimeLine || req.qaWorkerId || req.isQaTest);
+  hasAdminPanel(req.user) || Boolean(req.advisor || req.facetimeLine || req.qaWorkerId || req.isQaTest);
 
 function hideServerErrors(req, res, next) {
   const json = res.json.bind(res);

@@ -82,9 +82,11 @@ exports.updateUserRole = catchAsyncError(
       return next(new Errorhandler("Invalid role specified", 400));
     }
 
+    // Only user or admin here, never editor, so an editor's admin dashboard access (utils/adminAccess.js)
+    // is cleared: it must not come back on its own if they are made an editor again later.
     const user = await userModel.findByIdAndUpdate(
       req.params.id,
-      { role },
+      { role, adminAccess: false },
       { new: true, runValidators: true }
     );
 

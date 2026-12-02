@@ -6,6 +6,7 @@ const AuctionRegistration = require("../../model/bidding/auctionRegistration");
 const User = require("../../model/users/userModel");
 const BidsManager = require("../../utils/bidsManager");
 const { resolvePropertyTimezone } = require("../../utils/resolveTimezone");
+const { hasAdminPanel } = require("../../utils/adminAccess");
 const {
   renderAuctionReportPdf,
   buildAuctionReportWorkbook,
@@ -139,7 +140,7 @@ function countRegistrations(list) {
 // - Seller: only the properties assigned to them.
 // - Admin: every property (admins may inspect any seller dashboard).
 exports.getSellerAuctions = catchAsyncError(async (req, res, next) => {
-  const isAdmin = req.user.role === "admin";
+  const isAdmin = hasAdminPanel(req.user);
   const filter = isAdmin ? {} : { sellerIds: req.user._id };
 
   const auctions = await Product.find(filter)
@@ -168,7 +169,7 @@ exports.getSellerAuctions = catchAsyncError(async (req, res, next) => {
 exports.getSellerAuctionBids = catchAsyncError(async (req, res, next) => {
   const { auctionId } = req.params;
   const { page = 1, limit = 50 } = req.query;
-  const isAdmin = req.user.role === "admin";
+  const isAdmin = hasAdminPanel(req.user);
 
   // Admins may view any auction; sellers are restricted to their own.
   const query = isAdmin
@@ -229,7 +230,7 @@ exports.getSellerAuctionBids = catchAsyncError(async (req, res, next) => {
 // property can see it.
 exports.getSellerAuctionDetails = catchAsyncError(async (req, res, next) => {
   const { auctionId } = req.params;
-  const isAdmin = req.user.role === "admin";
+  const isAdmin = hasAdminPanel(req.user);
 
   if (!mongoose.Types.ObjectId.isValid(auctionId)) {
     return next(new ErrorHandler("Invalid auction ID", 400));
@@ -316,7 +317,7 @@ exports.getSellerAuctionDetails = catchAsyncError(async (req, res, next) => {
 // figures exclude house/admin accounts, like the rest of the seller dashboard.
 exports.getSellerAuctionRounds = catchAsyncError(async (req, res, next) => {
   const { auctionId } = req.params;
-  const isAdmin = req.user.role === "admin";
+  const isAdmin = hasAdminPanel(req.user);
 
   if (!mongoose.Types.ObjectId.isValid(auctionId)) {
     return next(new ErrorHandler("Invalid auction ID", 400));
@@ -382,7 +383,7 @@ exports.getSellerAuctionRounds = catchAsyncError(async (req, res, next) => {
 exports.getSellerAuctionRegistrations = catchAsyncError(async (req, res, next) => {
   const { auctionId } = req.params;
   const { page = 1, limit = 50 } = req.query;
-  const isAdmin = req.user.role === "admin";
+  const isAdmin = hasAdminPanel(req.user);
 
   if (!mongoose.Types.ObjectId.isValid(auctionId)) {
     return next(new ErrorHandler("Invalid auction ID", 400));
@@ -506,7 +507,7 @@ async function buildAuctionReport(auction, auctionId, round = null) {
 // Seller/admin gather — enforces access (used by the HTTP export endpoints).
 // Returns { error } on access failure, otherwise { report }.
 async function gatherSellerAuctionReport(req, auctionId) {
-  const isAdmin = req.user.role === "admin";
+  const isAdmin = hasAdminPanel(req.user);
 
   if (!mongoose.Types.ObjectId.isValid(auctionId)) {
     return { error: { code: 400, message: "Invalid auction ID" } };

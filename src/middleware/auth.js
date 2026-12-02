@@ -5,6 +5,7 @@ const adminModel = require("../model/users/adminModel");
 
 const jwt = require("jsonwebtoken");
 const { tokenVersionMatches } = require("../utils/tokenVersion");
+const { hasAdminPanel, isRealAdmin } = require("../utils/adminAccess");
 
 const QA_SAFE_METHODS = ["GET", "HEAD", "OPTIONS"];
 
@@ -56,8 +57,9 @@ exports.authorizeRoles = (...roles) => {
     // If role isn't specified, default to 'user'
     const userRole = req.user.role || 'user';
 
-    // Check if user's role is included in the allowed roles
-    if (!roles.includes(userRole)) {
+    // An editor with admin dashboard access passes wherever admins do (utils/adminAccess.js).
+    const allowed = roles.includes(userRole) || (roles.includes("admin") && hasAdminPanel(req.user));
+    if (!allowed) {
       return next(
         new Errorhandler(`Role: ${userRole} is not allowed to access this resource`, 403)
       );
@@ -65,6 +67,14 @@ exports.authorizeRoles = (...roles) => {
 
     next();
   };
+};
+
+// Real admins only, never an editor with admin dashboard access: who is an admin or an editor
+// (creating admins, changing roles, deleting users, the Studio's Editors and Questions pages).
+exports.onlyRealAdmins = (req, res, next) => {
+  if (!req.user) return next(new Errorhandler("User not authenticated", 401));
+  if (!isRealAdmin(req.user)) return next(new Errorhandler("Only an admin can do this.", 403));
+  next();
 };
 
 
@@ -75,7 +85,7 @@ exports.optionalAuth = async (req, res, next) => {
         if (!token) return next();
 
         const decodedData = jwt.verify(token, process.env.secret);
-        const user = await userModel.findById(decodedData.id).select('email role tokenVersion');
+        const user = await userModel.findById(decodedData.id).select('email role adminAccess tokenVersion');
         if (tokenVersionMatches(decodedData, user)) req.user = user;
     } catch {
         // Invalid/expired token — treat as unauthenticated, don't block

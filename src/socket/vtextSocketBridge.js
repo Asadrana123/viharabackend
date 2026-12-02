@@ -12,6 +12,7 @@
 // Vtext.
 const { getSubscriberClient } = require("../services/vtext/queue/connection");
 const { CHANNEL } = require("../services/vtext/vtextEventsBus");
+const { hasAdminPanel } = require("../utils/adminAccess");
 
 const ROOM = "vtext-admin";
 
@@ -35,7 +36,7 @@ function startVtextSocketBridge(io) {
 /** Per-connection room join/leave, admin-only (§8.2: "must check socket.user.role === 'admin'"). Call from socketServer.js's connection handler, alongside the existing registerSocketHandlers(socket). */
 function registerVtextSocketHandlers(socket) {
   socket.on("vtext:join-admin", () => {
-    if (socket.user?.role !== "admin") {
+    if (!hasAdminPanel(socket.user)) {
       socket.emit("vtext:error", "Admin access required");
       return;
     }

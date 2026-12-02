@@ -14,6 +14,11 @@ const userSchema = new mongoose.Schema({
     enum: ['user', 'admin', 'seller', 'editor'],
     default: 'user'
   },
+  // A Studio editor who may also use the admin dashboard, switched by a real admin in Studio > Editors.
+  // They stay an editor in the Studio (utils/adminAccess.js).
+  adminAccess: { type: Boolean, default: false },
+  adminAccessBy: { type: String },
+  adminAccessAt: { type: Date },
   name: {
     type: String,
     required: [true, "Please Enter User Name"],

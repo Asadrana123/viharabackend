@@ -1,6 +1,7 @@
 const productModel = require("../../model/property/productModel");
 const catchAsyncError = require("../../middleware/catchAsyncError");
 const Errorhandler = require("../../utils/errorhandler");
+const { hasAdminPanel } = require("../../utils/adminAccess");
 const { resolvePropertyTimezone, utcToWallClock } = require("../../utils/resolveTimezone");
 const { normalizeMarketDataUrl } = require("../../utils/marketDataUrl");
 const { createTweakPercent, isValidTweakPercent } = require("../../services/property/priceTweakService");
@@ -59,7 +60,7 @@ const PUBLIC_HIDDEN_FIELDS = [
  */
 function toProductResponse(product, user) {
     const out = { ...product.toObject(), auctionTimezone: resolvePropertyTimezone(product) };
-    if (user?.role !== "admin") {
+    if (!hasAdminPanel(user)) {
         PUBLIC_HIDDEN_FIELDS.forEach((field) => { delete out[field]; });
     }
     return out;

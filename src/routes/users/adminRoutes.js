@@ -1,5 +1,5 @@
 const express = require("express");
-const { isAuthenticated, authorizeRoles } = require("../../middleware/auth");
+const { isAuthenticated, authorizeRoles, onlyRealAdmins } = require("../../middleware/auth");
 const {
   CreateAdmin,
   updateUserRole,
@@ -53,7 +53,8 @@ const {
 
 const router = express.Router();
 
-// Admin user management routes
+// Admin user management routes. Creating admins, changing roles and deleting users are for real
+// admins only, never an editor with admin dashboard access (utils/adminAccess.js).
 router.get(
   "/users",
   isAuthenticated,
@@ -64,21 +65,21 @@ router.get(
 router.post(
   "/register-admin",
   isAuthenticated,
-  authorizeRoles("admin"),
+  onlyRealAdmins,
   CreateAdmin
 );
 
 router.put(
   "/user/:id/role",
   isAuthenticated,
-  authorizeRoles("admin"),
+  onlyRealAdmins,
   updateUserRole
 );
 
 router.delete(
   "/user/:id",
   isAuthenticated,
-  authorizeRoles("admin"),
+  onlyRealAdmins,
   deleteUser
 );
 

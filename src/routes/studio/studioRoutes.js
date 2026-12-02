@@ -1,7 +1,7 @@
 // routes/studio/studioRoutes.js - the Video Studio (vihara.ai/studio)
 const express = require("express");
 const multer = require("multer");
-const { isAuthenticated, authorizeRoles } = require("../../middleware/auth");
+const { isAuthenticated, authorizeRoles, onlyRealAdmins } = require("../../middleware/auth");
 const c = require("../../controller/studio/studioController");
 const cr = require("../../controller/studio/creativeController");
 const ugc = require("../../controller/studio/ugcController");
@@ -121,7 +121,7 @@ router.post("/ugc/:id/retry", ugc.retryForUgc);
 router.post("/ugc/:id/view", ugc.viewForUgc);
 router.get("/problems", c.listProblems);
 router.post("/problems", c.reportProblem);
-router.post("/problems/:id/resolve", authorizeRoles("admin"), c.resolveProblem);
+router.post("/problems/:id/resolve", onlyRealAdmins, c.resolveProblem);
 // How a new video, static or carousel may do on Meta before it goes live.
 router.get("/estimates", estimates.listEstimates);
 router.get("/estimates/ads", estimates.listLinkableAds);
@@ -132,11 +132,13 @@ router.post("/estimates/:id/link", estimates.linkEstimate);
 router.get("/proposals", c.listProposals);
 router.post("/proposals/:id/decide", c.decideStudioProposal);
 
-// Admins only.
-router.get("/editors", authorizeRoles("admin"), c.listEditors);
-router.post("/editors", authorizeRoles("admin"), c.addEditor);
-router.delete("/editors/:userId", authorizeRoles("admin"), c.removeEditor);
-router.post("/editors/:userId/import", authorizeRoles("admin"), c.importInterview);
-router.put("/questions", authorizeRoles("admin"), c.updateQuestions);
+// Admins only: real admins, never an editor with admin dashboard access (utils/adminAccess.js),
+// so the Studio stays exactly as it was for every editor.
+router.get("/editors", onlyRealAdmins, c.listEditors);
+router.post("/editors", onlyRealAdmins, c.addEditor);
+router.delete("/editors/:userId", onlyRealAdmins, c.removeEditor);
+router.put("/editors/:userId/admin-access", onlyRealAdmins, c.setEditorAdminAccess);
+router.post("/editors/:userId/import", onlyRealAdmins, c.importInterview);
+router.put("/questions", onlyRealAdmins, c.updateQuestions);
 
 module.exports = router;
