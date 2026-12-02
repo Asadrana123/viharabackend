@@ -177,3 +177,13 @@ test("nothing to go on: empty, no crash", () => {
   assert.equal(out.countyId, null);
   assert.deepEqual(out.facts, []);
 });
+
+test("homeValues: every level's usable home value, closest first, for the Studio's area lines", () => {
+  // 90069: ZIP no_data, LA County 1.7, LA metro no_data -> only the county.
+  assert.deepEqual(look({ zipCode: "90069" }).homeValues.map((f) => [f.level, f.value]), [["county", 1.7]]);
+  // 44105: the ZIP has its own number; the Property Funnel card still shows only the closest one.
+  const out = look({ zipCode: "44105", county: "Cuyahoga", state: "OH" });
+  assert.equal(out.homeValues[0].level, "zip");
+  assert.equal(out.facts.filter((f) => f.measure === "home_value_change_1y_pct").length, 1);
+  assert.deepEqual(look({ zipCode: null, county: "Costa", state: "CA" }).homeValues, []);
+});

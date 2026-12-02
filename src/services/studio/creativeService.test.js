@@ -112,3 +112,11 @@ test("an update is kept to what the page needs, and refused when it cannot be re
   assert.equal(s.cleanCreativeSlot("slide-cr-fix-s01-01"), "slide-cr-fix-s01-01");
   assert.throws(() => s.cleanCreativeSlot("cut"), /not a file slot/);
 });
+
+test("the area line for the creatives made next (D-090)", () => {
+  const area = { lines: [{ id: "L1", text: "Home values in this ZIP rose 5.2% in 2025", source: "FHFA, 2025", expires: "2027-01-01" }], chosen: "L1", off: false, by: null };
+  assert.deepEqual(s.areaCommand(req({ area }), { line: "none" }).command, { type: "area", data: { line: "none" } });
+  assert.throws(() => s.areaCommand(req({ area }), { line: "L9" }), /not one these creatives can use today/);
+  assert.throws(() => s.areaCommand(req({ area }), { line: "L1" }), /get now/);
+  assert.equal(s.cleanCreativeUpdate({ creativeId: "1795000000.000001", state: "angles", area }).fields.area.lines[0].text, "Home values in this ZIP rose 5.2% in 2025");
+});

@@ -10,7 +10,7 @@ const mongoose = require("mongoose");
 
 const commandSchema = new mongoose.Schema(
   {
-    type: { type: String, enum: ["open", "view", "retry", "hook", "make", "write", "decide", "revise", "photos", "price"], required: true },
+    type: { type: String, enum: ["open", "view", "retry", "hook", "make", "write", "decide", "revise", "photos", "price", "area"], required: true },
     data: { type: mongoose.Schema.Types.Mixed, default: undefined },
     byName: { type: String, required: true },
     at: { type: Date, default: Date.now },
@@ -42,6 +42,8 @@ const creativeSchema = new mongoose.Schema(
     unchecked: { type: [mongoose.Schema.Types.Mixed], default: [] },
     usablePhotos: { type: Number, default: 0 },
     priceChange: { type: [mongoose.Schema.Types.Mixed], default: [] },
+    // The area line (D-090): the lines that pass today, best first, and the one the next creatives get.
+    area: { type: mongoose.Schema.Types.Mixed, default: null },
     spent: { type: Number, default: 0 },
     limit: { type: Number, default: null },
     error: { type: String, default: null },

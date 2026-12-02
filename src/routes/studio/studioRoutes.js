@@ -17,6 +17,8 @@ const estimateUpload = multer({ storage: multer.diskStorage({}), limits: { fileS
 
 // The Creative OS, with its shared key, before the sign-in check below.
 router.post("/videos/sync", c.requireSyncKey, c.syncVideos);
+// Each property's area numbers for the Studio's one area line (Creative OS D-090).
+router.get("/area-facts", c.requireSyncKey, c.areaFactsForStudio);
 router.post("/videos/:coreId/cut-link", c.requireSyncKey, c.cutLink);
 router.post("/videos/:coreId/cut", c.requireSyncKey, c.confirmCut);
 router.post("/runs/poll", c.requireSyncKey, c.pollRuns);
@@ -81,6 +83,7 @@ router.post("/runs/:id/timeline", c.timelineForRun);
 router.post("/runs/:id/music", c.musicForRun);
 // D-060: who makes the video's clips, treg or Higgsfield.
 router.post("/runs/:id/provider", c.providerForRun);
+router.post("/runs/:id/area", c.areaForRun);
 // D-052: a music track the editor adds, and an editor's licence for a track in the library.
 router.post("/runs/:id/track", imageUpload.single("track"), c.trackForRun);
 router.post("/runs/:id/track-rights", c.trackRightsForRun);
@@ -89,6 +92,7 @@ router.post("/runs/:id/image", imageUpload.single("image"), c.imageForRun);
 router.get("/creatives", cr.listCreatives);
 router.post("/creatives", cr.startCreative);
 router.post("/creatives/:id/hook", cr.hookForCreative);
+router.post("/creatives/:id/area", cr.areaForCreative);
 router.post("/creatives/:id/make", cr.makeForCreative);
 // A carousel's options written again by Claude, around the editor's own words (D-059).
 router.post("/creatives/:id/write", cr.writeForCreative);

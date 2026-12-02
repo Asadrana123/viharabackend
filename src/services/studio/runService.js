@@ -158,6 +158,8 @@ function cleanUpdate(u) {
       music: cleanMusic(u?.music),
       // Who makes the clips and each choice's price (D-060).
       clipProvider: cleanClipProvider(u?.clipProvider),
+      // The area line (D-090): the lines that pass today, best first, and the one the video uses.
+      area: cleanArea(u?.area),
       framesPrice: Number(u?.framesPrice) || 0,
       clips: Array.isArray(u?.clips) ? u.clips.slice(0, 100).map((c) => ({ ref: clip(c?.ref, 120), state: clip(c?.state, 30), note: c?.note ? clip(c.note, 500) : null, slot: clip(c?.slot, 90), reused: c?.reused === true })) : [],
       cut: u?.cut ? { name: clip(u.cut.name, 120), state: clip(u.cut.state, 30), seconds: Number(u.cut.seconds) || 0 } : null,
@@ -590,6 +592,32 @@ function providerCommand(run, body) {
   return { command: { type: "provider", data: { provider } }, state: "updating" };
 }
 
+/** The area line as the Creative OS reports it (D-090): each line that passes today, best first, and the one in use. */
+function cleanArea(a) {
+  if (!a || typeof a !== "object") return null;
+  return {
+    lines: Array.isArray(a.lines) ? a.lines.slice(0, 10).map((l) => ({ id: clip(l?.id, 120), text: clip(l?.text, 160), source: clip(l?.source, 80), expires: clip(l?.expires, 10) })) : [],
+    chosen: a.chosen ? clip(a.chosen, 120) : null,
+    off: a.off === true,
+    by: a.by ? clip(a.by, 80) : null,
+  };
+}
+
+const AREA_STATES = ["concept-choice", "hook-choice", "gate-a", "approved", "frames", "storyboard", "clips", "ready-to-build", "cut", "revision"];
+
+/**
+ * The editor's area line (D-090, Preetham, Dinesh, 2026-12-02): one of the lines the Creative OS offers today, or none.
+ * Free; a video already put together is put together again with it. The Creative OS checks the line again.
+ */
+function areaCommand(run, body) {
+  if (!AREA_STATES.includes(run.state)) throw new Error("The area line is chosen while the video is being made, before it is finished.");
+  const line = String(body?.line ?? "").trim();
+  if (line !== "none" && !(run.area?.lines ?? []).some((l) => l.id === line)) throw new Error("That area line is not one this video can use today. Click Refresh from server and choose again.");
+  if (line === "none" ? run.area?.off === true : line === run.area?.chosen) throw new Error("That is the area line the video has now.");
+  const built = ["cut", "revision", "ready-to-build"].includes(run.state);
+  return { command: { type: "area", data: { line } }, state: built ? "building" : MUSIC_STATES.includes(run.state) ? "updating" : run.state };
+}
+
 /** Who makes the clips and each choice with what is still to make at its price, as the Creative OS reports it (D-060). */
 function cleanClipProvider(p) {
   if (!p || typeof p !== "object") return null;
@@ -971,4 +999,4 @@ function cleanSlot(slot) {
   return s;
 }
 
-module.exports = { cleanReuse, CTA_KINDS, cleanFinish, finishData, finishCommand, stagingMakeCommand, stagingDecideCommand, STORY_STYLES, OLLIE_PLACES, cleanStory, providerCommand, cleanClipProvider, priceCommand, BUYER_TYPES, AWARENESS_STAGES, cleanBuyer, photosCommand, PHOTO_CHOICES, undoCommand, UNDO_STATES, cleanTrack, trackRightsCommand, musicCommand, cleanMusic, mayaCommand, timelineCommand, cleanMaya, cleanTimeline, chatMessage, cleanChats, CHAT_TYPES, layersCommand, reopenCommand, REOPEN_FROM, soundCommand, CUT_LAYERS, viewCommand, retryCommand, cleanCraft, cleanStart, craftData, ideaCommand, craftCommand, hookCommand, voCommand, shotCommand, cleanImage, VIDEO_LIMIT_USD, CLAUDE_MODELS, cleanModel, generateCommand, framesCommand, remakeCommand, clipCommand, buildCommand, cutCommand, cleanSlot, newRunId, cleanUpdate, cleanUpdates, cleanReady, actProblem, pickCommand, gateCommand };
+module.exports = { cleanArea, areaCommand, AREA_STATES, cleanReuse, CTA_KINDS, cleanFinish, finishData, finishCommand, stagingMakeCommand, stagingDecideCommand, STORY_STYLES, OLLIE_PLACES, cleanStory, providerCommand, cleanClipProvider, priceCommand, BUYER_TYPES, AWARENESS_STAGES, cleanBuyer, photosCommand, PHOTO_CHOICES, undoCommand, UNDO_STATES, cleanTrack, trackRightsCommand, musicCommand, cleanMusic, mayaCommand, timelineCommand, cleanMaya, cleanTimeline, chatMessage, cleanChats, CHAT_TYPES, layersCommand, reopenCommand, REOPEN_FROM, soundCommand, CUT_LAYERS, viewCommand, retryCommand, cleanCraft, cleanStart, craftData, ideaCommand, craftCommand, hookCommand, voCommand, shotCommand, cleanImage, VIDEO_LIMIT_USD, CLAUDE_MODELS, cleanModel, generateCommand, framesCommand, remakeCommand, clipCommand, buildCommand, cutCommand, cleanSlot, newRunId, cleanUpdate, cleanUpdates, cleanReady, actProblem, pickCommand, gateCommand };
