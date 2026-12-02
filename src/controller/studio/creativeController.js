@@ -25,8 +25,8 @@ const creativeView = async (c) => {
   const urls = Object.fromEntries(await Promise.all(Object.entries(c.media ?? {}).map(async ([slot, m]) => [slot, await viewUrl(m.key)])));
   const pending = (c.commands ?? []).filter((x) => !x.doneAt).map((x) => ({ type: x.type, at: x.at, ...(x.data?.creative ? { creative: x.data.creative } : {}), ...(x.data?.angle ? { angle: x.data.angle } : {}) }));
   const { options, ideas } = c;
-  const { creativeId, propertyId, format, requestedByName, buyer, idea, state, angles, creatives, unchecked, usablePhotos, priceChange, spent, limit, error, notice, answer, notes, updatedAt, createdAt } = c;
-  return { options: options ?? [], ideas: ideas ?? [], creativeId, propertyId, format, requestedByName, buyer, idea: idea ?? null, state, angles: angles ?? [], creatives: creatives ?? [], unchecked: unchecked ?? [], usablePhotos: usablePhotos ?? 0, priceChange: priceChange ?? [], spent: spent ?? 0, limit: limit ?? s.CREATIVE_LIMIT_USD, error: error ?? null, notice: notice ?? null, answer: answer ?? null, notes: notes ?? [], urls, pending, updatedAt: updatedAt ?? null, createdAt: createdAt ?? null };
+  const { creativeId, propertyId, format, requestedByName, buyer, idea, state, angles, creatives, unchecked, usablePhotos, priceChange, area, spent, limit, error, notice, answer, notes, updatedAt, createdAt } = c;
+  return { options: options ?? [], ideas: ideas ?? [], creativeId, propertyId, format, requestedByName, buyer, idea: idea ?? null, state, angles: angles ?? [], creatives: creatives ?? [], unchecked: unchecked ?? [], usablePhotos: usablePhotos ?? 0, priceChange: priceChange ?? [], area: area ?? null, spent: spent ?? 0, limit: limit ?? s.CREATIVE_LIMIT_USD, error: error ?? null, notice: notice ?? null, answer: answer ?? null, notes: notes ?? [], urls, pending, updatedAt: updatedAt ?? null, createdAt: createdAt ?? null };
 };
 
 /** GET /api/v1/studio/creatives - the editor's creative requests, newest first (an admin sees all), and the properties to start from. */
@@ -77,6 +77,8 @@ const creativeStep = (build) =>
   });
 
 const hookForCreative = creativeStep(s.hookCommand);
+// The editor's area line for the creatives made next (D-090).
+const areaForCreative = creativeStep(s.areaCommand);
 const makeForCreative = creativeStep(s.makeCommand);
 const writeForCreative = creativeStep(s.writeCommand);
 const decideForCreative = creativeStep(s.decideCommand);
@@ -150,4 +152,4 @@ const confirmCreativeFile = catchAsyncError(async (req, res, next) => {
   res.status(200).json({ success: true });
 });
 
-module.exports = { writeForCreative, listCreatives, startCreative, hookForCreative, makeForCreative, decideForCreative, reviseForCreative, photosForCreative, priceForCreative, retryForCreative, viewForCreative, pollCreatives, creativeFileLink, confirmCreativeFile };
+module.exports = { areaForCreative, writeForCreative, listCreatives, startCreative, hookForCreative, makeForCreative, decideForCreative, reviseForCreative, photosForCreative, priceForCreative, retryForCreative, viewForCreative, pollCreatives, creativeFileLink, confirmCreativeFile };

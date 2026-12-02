@@ -272,3 +272,16 @@ test("keeps the new price waiting from the server, an empty list once confirmed,
   assert.deepEqual(cleanUpdate({ runId: "1795014626.330508", state: "package", priceChange: [] }).fields.priceChange, []);
   assert.equal(cleanUpdate({ runId: "1795014626.330508", state: "package" }).fields.priceChange, null);
 });
+
+test("the area line (D-090): a line the Creative OS offers, or none; a stale or same choice is refused; a cut is put together again", () => {
+  const { areaCommand, cleanArea } = require("./runService");
+  const area = cleanArea({ lines: [{ id: "home_value_change_1y_pct:zip:79907:2025", text: "Home values in this ZIP rose 5.2% in 2025", source: "FHFA, 2025", expires: "2027-01-01", secret: 1 }], chosen: "home_value_change_1y_pct:zip:79907:2025", off: false, by: null });
+  assert.deepEqual(Object.keys(area.lines[0]), ["id", "text", "source", "expires"]);
+  assert.deepEqual(areaCommand(run({ area }), { line: "none" }), { command: { type: "area", data: { line: "none" } }, state: "concept-choice" });
+  assert.equal(areaCommand(run({ state: "cut", area }), { line: "none" }).state, "building");
+  assert.equal(areaCommand(run({ state: "approved", area }), { line: "none" }).state, "updating");
+  assert.throws(() => areaCommand(run({ area }), { line: "jobs:made-up" }), /not one this video can use today/);
+  assert.throws(() => areaCommand(run({ area }), { line: "home_value_change_1y_pct:zip:79907:2025" }), /the area line the video has now/);
+  assert.throws(() => areaCommand(run({ state: "done", area }), { line: "none" }), /before it is finished/);
+  assert.equal(cleanUpdate({ runId: "1793500000.000001", state: "cut", area }).fields.area.chosen, "home_value_change_1y_pct:zip:79907:2025");
+});

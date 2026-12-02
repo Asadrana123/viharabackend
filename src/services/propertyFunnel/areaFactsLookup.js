@@ -78,7 +78,8 @@ function fact(row, level, fileMonth) {
 
 /**
  * byArea: Map areaId -> Map measure -> row. countyByName: Map "los angeles county, ca" -> "county:06037".
- * property: { zipCode, county, state }. Returns { zip, countyId, metroId, matchedBy, facts, hidden }.
+ * property: { zipCode, county, state }. Returns { zip, countyId, metroId, matchedBy, facts, hidden, homeValues }
+ * (homeValues: every level's usable home value, ZIP first, for the Studio).
  */
 function lookupProperty(property, byArea, countyByName, fileMonth) {
   const zip = zipOf(property.zipCode);
@@ -121,7 +122,11 @@ function lookupProperty(property, byArea, countyByName, fileMonth) {
   note(metroJobs, "metro");
   if (usable(metroJobs)) facts.push(fact(metroJobs, "metro", fileMonth));
 
-  return { zip, countyId, metroId, matchedBy, facts, hidden };
+  // The Studio's area lines (Creative OS, D-090) need every level's home value, not only the closest: once the
+  // ZIP's yearly number is over a year old, the metro's quarterly number can still be used.
+  const homeValues = hv.filter(([, row]) => usable(row)).map(([level, row]) => fact(row, level, fileMonth));
+
+  return { zip, countyId, metroId, matchedBy, facts, hidden, homeValues };
 }
 
 /** "Los Angeles County, CA" -> "los angeles county, ca", the key lookupProperty uses for a saved county. */

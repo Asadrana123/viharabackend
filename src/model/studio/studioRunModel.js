@@ -10,7 +10,7 @@ const mongoose = require("mongoose");
 
 const commandSchema = new mongoose.Schema(
   {
-    type: { type: String, enum: ["open", "pick", "gate", "frames", "generate", "remake", "clip", "build", "cut", "idea", "craft", "hook", "vo", "shot", "image", "retry", "view", "sound", "reopen", "layers", "chat", "maya", "timeline", "music", "track", "undo", "photos", "price", "provider", "finish", "staging-make", "staging-decide"], required: true },
+    type: { type: String, enum: ["open", "pick", "gate", "frames", "generate", "remake", "clip", "build", "cut", "idea", "craft", "hook", "vo", "shot", "image", "retry", "view", "sound", "reopen", "layers", "chat", "maya", "timeline", "music", "track", "undo", "photos", "price", "provider", "finish", "staging-make", "staging-decide", "area"], required: true },
     what: { type: String, default: null },
     choice: { type: String, default: null },
     decision: { type: String, default: null },
@@ -92,6 +92,8 @@ const runSchema = new mongoose.Schema(
     staging: { type: mongoose.Schema.Types.Mixed, default: null },
     // Who makes the clips, treg or Higgsfield, and each choice with its price (D-060).
     clipProvider: { type: mongoose.Schema.Types.Mixed, default: null },
+    // The area line (D-090): the lines the property may show today, best first, and the one the video uses.
+    area: { type: mongoose.Schema.Types.Mixed, default: null },
     // The stuck error last reported to the Problems page, so it is reported once.
     stuckReported: { type: String, default: null },
     commands: { type: [commandSchema], default: [] },

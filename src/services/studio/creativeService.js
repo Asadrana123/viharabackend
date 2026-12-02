@@ -5,7 +5,7 @@
 // The Creative OS checks every step again (src/loop/studio-creative.ts); these checks only keep a stale or doubled
 // click from being queued.
 
-const { cleanBuyer } = require("./runService");
+const { cleanBuyer, cleanArea } = require("./runService");
 
 /** What one creative request may spend across its designs and Claude runs (the Creative OS's limit). */
 const CREATIVE_LIMIT_USD = 2;
@@ -58,6 +58,18 @@ const creativeOf = (c, id) => {
   if (!x) throw new Error(`${clip(id, 40) || "That creative"} is not one of these creatives.`);
   return x;
 };
+
+/**
+ * The editor's area line for the creatives made next (D-090): one of the lines the Creative OS offers today, or none.
+ * Free. The Creative OS checks it again when the creatives are made.
+ */
+function areaCommand(c, body) {
+  busy(c);
+  const line = String(body?.line ?? "").trim();
+  if (line !== "none" && !(c.area?.lines ?? []).some((l) => l.id === line)) throw new Error("That area line is not one these creatives can use today. Click Refresh from server and choose again.");
+  if (line === "none" ? c.area?.off === true : line === c.area?.chosen) throw new Error("That is the area line these creatives get now.");
+  return { command: { type: "area", data: { line } }, state: c.state };
+}
 
 /** The editor's own hook for one angle, in their words. */
 function hookCommand(c, body) {
@@ -240,6 +252,7 @@ function cleanCreativeUpdate(u) {
   if (Array.isArray(u.unchecked)) fields.unchecked = u.unchecked.slice(0, 60).map((p) => ({ id: clip(p?.id, 40), slot: SLOT.test(String(p?.slot ?? "")) ? p.slot : null }));
   if (has("usablePhotos")) fields.usablePhotos = Number(u.usablePhotos) || 0;
   if (Array.isArray(u.priceChange)) fields.priceChange = u.priceChange.slice(0, 10).map((p) => ({ label: clip(p?.label, 80), factId: clip(p?.factId, 80), from: clip(p?.from, 80), to: clip(p?.to, 80) }));
+  if (has("area")) fields.area = cleanArea(u.area);
   if (has("spent")) fields.spent = Number(u.spent) || 0;
   if (has("limit")) fields.limit = Number(u.limit) || CREATIVE_LIMIT_USD;
   if (u.buyer && typeof u.buyer === "object") fields.buyer = { icpId: clip(u.buyer.icpId, 40), stage: clip(u.buyer.stage, 40), label: clip(u.buyer.label, 120) };
@@ -258,4 +271,4 @@ function cleanCreativeSlot(slot) {
   return s;
 }
 
-module.exports = { CREATIVE_LIMIT_USD, REVIEW_TAGS, cleanCreativeStart, actProblem, hookCommand, makeCommand, writeCommand, decideCommand, reviseCommand, photosCommand, priceCommand, retryCommand, viewCommand, cleanCreativeUpdate, cleanCreativeUpdates, cleanCreativeSlot };
+module.exports = { CREATIVE_LIMIT_USD, REVIEW_TAGS, cleanCreativeStart, actProblem, areaCommand, hookCommand, makeCommand, writeCommand, decideCommand, reviseCommand, photosCommand, priceCommand, retryCommand, viewCommand, cleanCreativeUpdate, cleanCreativeUpdates, cleanCreativeSlot };
