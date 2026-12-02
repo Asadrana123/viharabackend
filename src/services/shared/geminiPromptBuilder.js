@@ -95,7 +95,7 @@ Do not suggest premium finishes in markets that don't justify them.`;
     let propertySection = `PROPERTY DETAILS:
 - Address: ${street}, ${city}, ${state}
 - Type: ${propertyType}
-- Size: ${squareFootage.toLocaleString()} sq ft
+- Size: ${squareFootage.toLocaleString("en-US")} sq ft
 - Bedrooms: ${beds} | Bathrooms: ${baths}
 - Built: ${yearBuilt}`;
 
@@ -108,8 +108,8 @@ Do not suggest premium finishes in markets that don't justify them.`;
     // Build budget section
     let budgetSection = `BUDGET INFORMATION:
 - Budget Tier: ${budgetTier}
-- Estimated Cost: $${finalCost.toLocaleString()}
-- Realistic Range: $${costRange.min.toLocaleString()} - $${costRange.max.toLocaleString()}`;
+- Estimated Cost: $${finalCost.toLocaleString("en-US")}
+- Realistic Range: $${costRange.min.toLocaleString("en-US")} - $${costRange.max.toLocaleString("en-US")}`;
 
     // Build market context section
     let marketSection = `MARKET CONTEXT:
@@ -140,7 +140,7 @@ Do not suggest premium finishes in markets that don't justify them.`;
     // Build ROI section
     let roiSection = `POTENTIAL VALUE INCREASE:
 This renovation could increase your property
- value by ~$${roiEstimate.estimatedValueIncrease.toLocaleString()}
+ value by ~$${roiEstimate.estimatedValueIncrease.toLocaleString("en-US")}
 (${roiEstimate.roiMessage})`;
 
     // Combine all sections
@@ -248,7 +248,7 @@ transformation with the above specifications.`;
    */
   static buildConstraints(primaryArea, budgetTier, costRange, state, marketContext, renovationData) {
     let constraints = `REALISTIC CONSTRAINTS:
-- ${primaryArea} renovations in ${state} typically range $${costRange.min.toLocaleString()} - $${costRange.max.toLocaleString()}
+- ${primaryArea} renovations in ${state} typically range $${costRange.min.toLocaleString("en-US")} - $${costRange.max.toLocaleString("en-US")}
 - Choose materials and finishes that represent good value for the ${budgetTier} tier
 - The finished space should match ${marketContext.city}, ${state} aesthetic preferences
 - Design should be cohesive and practical for daily living

@@ -47,7 +47,7 @@ const getAuctionWonEmailTemplate = ({ name, propertyAddress, winningBid, auction
         </tr>
         <tr>
           <td class="label">Your Winning Bid</td>
-          <td class="value win">$${winningBid.toLocaleString()}</td>
+          <td class="value win">$${winningBid.toLocaleString("en-US")}</td>
         </tr>
       </table>
       <div class="steps">

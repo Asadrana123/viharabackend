@@ -229,7 +229,7 @@ function buildPropertyDetails(z, tweakPercent) {
                 details.parking,
             ]),
             lotFeatures: compact([
-                !isBlank(specs.lotSizeSqft) ? `${Number(specs.lotSizeSqft).toLocaleString()} SqFt Lot` : null,
+                !isBlank(specs.lotSizeSqft) ? `${Number(specs.lotSizeSqft).toLocaleString("en-US")} SqFt Lot` : null,
             ]),
             exteriorFeatures: compact([
                 details.sewer ? `Sewer: ${details.sewer}` : null,
@@ -243,7 +243,7 @@ function buildPropertyDetails(z, tweakPercent) {
         },
         community: {
             communityInfo: [],
-            hoa: monthlyHoa ? [`$${Number(monthlyHoa).toLocaleString()} monthly HOA fee`] : [],
+            hoa: monthlyHoa ? [`$${Number(monthlyHoa).toLocaleString("en-US")} monthly HOA fee`] : [],
         },
     };
 }

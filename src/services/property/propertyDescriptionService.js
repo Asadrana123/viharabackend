@@ -37,8 +37,8 @@ function templateDescription(p) {
     if (p.yearBuilt) lead += `, built in ${p.yearBuilt}`;
     bits.push(lead + ".");
     if (p.squareFootage || p.lotSize) {
-        const sqft = p.squareFootage ? `${p.squareFootage.toLocaleString()} sq ft of living space` : "";
-        const lot = p.lotSize ? `${p.lotSize.toLocaleString()} sq ft lot` : "";
+        const sqft = p.squareFootage ? `${p.squareFootage.toLocaleString("en-US")} sq ft of living space` : "";
+        const lot = p.lotSize ? `${p.lotSize.toLocaleString("en-US")} sq ft lot` : "";
         bits.push(`Offering ${[sqft, lot].filter(Boolean).join(" on a ")}.`);
     }
     if (p.assetType === "Foreclosure Homes") {

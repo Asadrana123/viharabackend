@@ -2,6 +2,8 @@ require('dotenv').config();
 // Before anything else loads: with OUTBOUND_DISABLED=true (local runs) no email, text, call or Slack post
 // leaves this server (config/outboundSwitch.js).
 require('./config/outboundSwitch').installOutboundGuards();
+// Dates, times and numbers in US English whatever the machine's language (config/usLocale.js).
+require('./config/usLocale');
 const http = require('http');
 const app = require('./app');
 const initSocketServer = require('./socket/socketServer');
