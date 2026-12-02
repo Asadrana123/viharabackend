@@ -22,6 +22,7 @@ const sendToken = (user, statusCode, res, _message, extraUserFields = {}) => {
             last_name: user.last_name || '',
             email: user.email,
             role: user.role || 'user',
+            adminAccess: user.adminAccess === true,
             userType: user.userType,
             businessPhone: user.businessPhone,
             city: user.city,

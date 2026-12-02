@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const { socketIOCorsOptions, isPreviewOrigin } = require('../config/corsConfig');
 const User = require('../model/users/userModel');
 const { tokenVersionMatches } = require('../utils/tokenVersion');
+const { hasAdminPanel } = require('../utils/adminAccess');
 const { initializeHandlers, registerSocketHandlers } = require('./socketHandlers');
 const rateLimiter = require('../middleware/socketRateLimitMiddleware');
 // Vtext's own, separate socket handlers (join/leave the admin room) — kept
@@ -46,7 +47,7 @@ function initSocketServer(server) {
       socket.userId = decoded.id;
 
       // Fetch name, email, and role
-      const user = await User.findById(decoded.id).select('name email role tokenVersion');
+      const user = await User.findById(decoded.id).select('name email role adminAccess tokenVersion');
       if (!user) {
         return next(new Error('User not found'));
       }
@@ -57,7 +58,7 @@ function initSocketServer(server) {
 
       // Per-account connection limit, now that we know who it is. Admins aren't limited:
       // every admin-panel tab opens several live connections.
-      if (user.role !== 'admin' && !rateLimiter.canConnect(socket.userId)) {
+      if (!hasAdminPanel(user) && !rateLimiter.canConnect(socket.userId)) {
         return next(new Error('Too many connections'));
       }
 

@@ -15,6 +15,7 @@ const StudioRun = require("../../model/studio/studioRunModel");
 const StudioReady = require("../../model/studio/studioReadyModel");
 const StudioProblem = require("../../model/studio/studioProblemModel");
 const userModel = require("../../model/users/userModel");
+const { getIoInstance } = require("../../socket/getIoInstance");
 const { CORE_QUESTIONS, CORE_KEYS } = require("../../config/studio/interviewQuestions");
 const { startInterview, answerInterview, editSection, interviewStatus, syncSections, parseInterviewBlock } = require("../../services/studio/interviewService");
 const { keyMatches, cleanBatch, cleanFeedback, undelivered } = require("../../services/studio/videoService");
@@ -117,15 +118,15 @@ const addNote = catchAsyncError(async (req, res, next) => {
 /** GET /api/v1/studio/editors (admin) - every editor and where their interview stands. */
 const listEditors = catchAsyncError(async (req, res) => {
   const questions = await loadQuestions();
-  const editors = await userModel.find({ role: "editor" }).select("name email").lean();
+  const editors = await userModel.find({ role: "editor" }).select("name email adminAccess").lean();
   const profiles = await EditorProfile.find({}).populate("user", "name email role");
   const byUser = new Map(profiles.filter((p) => p.user).map((p) => [String(p.user._id), p]));
   const rows = editors.map((u) => {
     const p = byUser.get(String(u._id));
-    return { userId: u._id, email: u.email, accountName: u.name, profile: p ? view(p, questions) : null };
+    return { userId: u._id, email: u.email, accountName: u.name, isEditor: true, adminAccess: u.adminAccess === true, profile: p ? view(p, questions) : null };
   });
-  // Admins and others who have a profile but no editor role are listed too.
-  for (const p of profiles) if (p.user && p.user.role !== "editor") rows.push({ userId: p.user._id, email: p.user.email, accountName: p.user.name, profile: view(p, questions) });
+  // Admins and others who have a profile but no editor role are listed too (no admin access switch).
+  for (const p of profiles) if (p.user && p.user.role !== "editor") rows.push({ userId: p.user._id, email: p.user.email, accountName: p.user.name, isEditor: false, adminAccess: false, profile: view(p, questions) });
   res.status(200).json({ success: true, questions, editors: rows });
 });
 
@@ -145,9 +146,40 @@ const addEditor = catchAsyncError(async (req, res, next) => {
 const removeEditor = catchAsyncError(async (req, res, next) => {
   const user = await userModel.findById(req.params.userId);
   if (!user || user.role !== "editor") return next(new ErrorHandler("Not an editor.", 404));
+  const hadAccess = user.adminAccess === true;
   user.role = "user";
+  // Admin dashboard access belongs to the editor role; it goes with it.
+  user.adminAccess = false;
   await user.save({ validateBeforeSave: false });
+  if (hadAccess) dropLiveConnections(user._id);
   res.status(200).json({ success: true });
+});
+
+/**
+ * Closes a person's live connections (bids, Vtext inbox, QA), which were checked once when they opened,
+ * so admin access taken away stops live updates too. A connection closed by the server stays closed
+ * until the page is loaded again, and is then checked again. Requests are already checked every time.
+ */
+function dropLiveConnections(userId) {
+  const io = getIoInstance();
+  if (!io) return;
+  for (const s of io.sockets.sockets.values()) if (String(s.userId) === String(userId)) s.disconnect(true);
+}
+
+/**
+ * PUT /api/v1/studio/editors/:userId/admin-access  { on } (real admins only) - opens or closes the admin
+ * dashboard for an editor. They stay an editor, so the Studio treats them as before (utils/adminAccess.js).
+ */
+const setEditorAdminAccess = catchAsyncError(async (req, res, next) => {
+  if (typeof req.body?.on !== "boolean") return next(new ErrorHandler("Say on or off.", 400));
+  const user = await userModel.findById(req.params.userId);
+  if (!user || user.role !== "editor") return next(new ErrorHandler("Not an editor.", 404));
+  user.adminAccess = req.body.on;
+  user.adminAccessBy = req.user.name || req.user.email;
+  user.adminAccessAt = new Date();
+  await user.save({ validateBeforeSave: false });
+  if (!user.adminAccess) dropLiveConnections(user._id);
+  res.status(200).json({ success: true, user: { id: user._id, name: user.name, email: user.email, adminAccess: user.adminAccess } });
 });
 
 /**
@@ -676,4 +708,4 @@ const syncVideos = catchAsyncError(async (req, res, next) => {
   res.status(200).json({ success: true, stored: rows.length, feedback: undelivered(pending), decisions });
 });
 
-module.exports = { finishForRun, stagingMakeForRun, stagingDecideForRun, providerForRun, priceForRun, photosForRun, undoForRun, trackForRun, trackRightsForRun, musicForRun, mayaForRun, timelineForRun, chatForRun, layersForRun, reopenForRun, soundForRun, viewForRun, retryForRun, me, start, answer, updateSection, updateName, addNote, listEditors, addEditor, removeEditor, importInterview, updateQuestions, listVideos, addVideoFeedback, syncVideos, requireSyncKey, cutLink, confirmCut, listProposals, decideStudioProposal, listRuns, startRun, setRunModel, pickForRun, gateForRun, generateForRun, framesForRun, remakeForRun, clipForRun, buildForRun, cutForRun, ideaForRun, craftForRun, hookForRun, voForRun, shotForRun, imageForRun, pollRuns, fileLink, confirmFile, listProblems, reportProblem, resolveProblem };
+module.exports = { finishForRun, stagingMakeForRun, stagingDecideForRun, providerForRun, priceForRun, photosForRun, undoForRun, trackForRun, trackRightsForRun, musicForRun, mayaForRun, timelineForRun, chatForRun, layersForRun, reopenForRun, soundForRun, viewForRun, retryForRun, me, start, answer, updateSection, updateName, addNote, listEditors, addEditor, removeEditor, setEditorAdminAccess, importInterview, updateQuestions, listVideos, addVideoFeedback, syncVideos, requireSyncKey, cutLink, confirmCut, listProposals, decideStudioProposal, listRuns, startRun, setRunModel, pickForRun, gateForRun, generateForRun, framesForRun, remakeForRun, clipForRun, buildForRun, cutForRun, ideaForRun, craftForRun, hookForRun, voForRun, shotForRun, imageForRun, pollRuns, fileLink, confirmFile, listProblems, reportProblem, resolveProblem };

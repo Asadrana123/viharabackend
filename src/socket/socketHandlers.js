@@ -2,6 +2,7 @@
 const AuctionRegistration = require('../model/bidding/auctionRegistration');
 const rateLimiter = require('../middleware/socketRateLimitMiddleware');
 const Product = require('../model/property/productModel');
+const { hasAdminPanel } = require('../utils/adminAccess');
 const User = require('../model/users/userModel');
 const ManualBid = require('../model/bidding/manualBiddingModel');
 const BidsManager = require('../utils/bidsManager');
@@ -325,7 +326,7 @@ function getActiveUsersFromRoom(auctionId) {
   for (const socketId of roomSockets) {
     const s = io.sockets.sockets.get(socketId);
     if (!s) continue;
-    if (s.user?.role === 'admin' || s.user?.role === 'seller') continue;
+    if (hasAdminPanel(s.user) || s.user?.role === 'seller') continue;
     if (seen.has(s.userId)) continue; // deduplicate multi-tab users
     seen.add(s.userId);
     usersList.push({ userId: s.userId, name: s.user?.name || 'Unknown', email: s.user?.email || '' });
@@ -342,7 +343,7 @@ function broadcastActiveUsersToAdmin(auctionId) {
 
   for (const socketId of roomSockets) {
     const s = io.sockets.sockets.get(socketId);
-    if (s && s.user?.role === 'admin') {
+    if (s && hasAdminPanel(s.user)) {
       s.emit('active-users-update', { auctionId, users: usersList });
     }
   }
@@ -378,7 +379,7 @@ function registerSocketHandlers(socket) {
       }
 
       // Admin bypass — skip registration check
-      const isAdmin = socket.user?.role === 'admin';
+      const isAdmin = hasAdminPanel(socket.user);
       
       if (!isAdmin) {
         const testProduct = await Product.findOne({
@@ -473,7 +474,7 @@ function registerSocketHandlers(socket) {
         if (existingRoom) {
           for (const socketId of existingRoom) {
             const s = io.sockets.sockets.get(socketId);
-            if (s && s.user?.role !== 'admin' && s.user?.role !== 'seller') {
+            if (s && !hasAdminPanel(s.user) && s.user?.role !== 'seller') {
               activeAuctions.get(auctionId).activeUsers.set(s.userId, { name: s.user?.name || 'Unknown' });
             }
           }
@@ -733,7 +734,7 @@ function registerSocketHandlers(socket) {
   // Admin: update auction dates in memory when dates change via REST API
   // This is also useful if admin is connected via socket and wants real-time ack
   socket.on('admin-sync-auction-dates', (data) => {
-    if (socket.user?.role !== 'admin') return;
+    if (!hasAdminPanel(socket.user)) return;
 
     const { auctionId, auctionStartDate, auctionEndDate } = data;
     if (!auctionId) return;

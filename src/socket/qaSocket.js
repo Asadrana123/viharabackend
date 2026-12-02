@@ -9,13 +9,14 @@
 // The QA worker talks to this web process over HTTP, so every change already
 // happens here — no Redis bridge needed (unlike vtextSocketBridge.js).
 const { getIoInstance } = require("./getIoInstance");
+const { hasAdminPanel } = require("../utils/adminAccess");
 
 const ROOM = "qa-admin";
 
 /** Per-connection room join/leave, admin-only. Call from socketServer.js's connection handler. */
 function registerQaSocketHandlers(socket) {
   socket.on("qa:join-admin", () => {
-    if (socket.user?.role !== "admin") {
+    if (!hasAdminPanel(socket.user)) {
       socket.emit("qa:error", "Admin access required");
       return;
     }
