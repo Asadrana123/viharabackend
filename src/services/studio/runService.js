@@ -1005,4 +1005,22 @@ function cleanSlot(slot) {
   return s;
 }
 
-module.exports = { cleanArea, areaCommand, AREA_STATES, cleanReuse, CTA_KINDS, cleanFinish, finishData, finishCommand, stagingMakeCommand, stagingDecideCommand, STORY_STYLES, OLLIE_PLACES, cleanStory, providerCommand, cleanClipProvider, priceCommand, BUYER_TYPES, AWARENESS_STAGES, cleanBuyer, photosCommand, PHOTO_CHOICES, undoCommand, UNDO_STATES, cleanTrack, trackRightsCommand, musicCommand, cleanMusic, mayaCommand, timelineCommand, cleanMaya, cleanTimeline, chatMessage, cleanChats, CHAT_TYPES, layersCommand, reopenCommand, REOPEN_FROM, soundCommand, CUT_LAYERS, viewCommand, retryCommand, cleanCraft, cleanStart, craftData, ideaCommand, craftCommand, hookCommand, voCommand, shotCommand, cleanImage, VIDEO_LIMIT_USD, CLAUDE_MODELS, cleanModel, generateCommand, framesCommand, remakeCommand, clipCommand, buildCommand, cutCommand, cleanSlot, newRunId, cleanUpdate, cleanUpdates, cleanReady, actProblem, pickCommand, gateCommand };
+/**
+ * Where a long step is, as the Creative OS sends it (Preetham, 2026-12-03: the layers take about 5 minutes, so the
+ * editor sees the step and the time left): { runId, progress } with progress null to clear it. Anything else is dropped.
+ */
+function cleanProgress(list) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, 50).flatMap((p) => {
+    const runId = clip(p?.runId, 40);
+    if (!runId) return [];
+    const x = p.progress;
+    if (x === null) return [{ runId, progress: null }];
+    if (!x || typeof x !== "object" || x.kind !== "layers") return [];
+    const of = Math.max(1, Math.min(10, Number(x.of) || 1));
+    const at = new Date(x.startedAt);
+    return [{ runId, progress: { kind: "layers", step: Math.max(1, Math.min(of, Number(x.step) || 1)), of, label: clip(x.label, 80), startedAt: Number.isNaN(at.getTime()) ? null : at.toISOString(), expectedSeconds: Math.max(0, Math.min(3600, Number(x.expectedSeconds) || 0)) } }];
+  });
+}
+
+module.exports = { cleanProgress, cleanArea, areaCommand, AREA_STATES, cleanReuse, CTA_KINDS, cleanFinish, finishData, finishCommand, stagingMakeCommand, stagingDecideCommand, STORY_STYLES, OLLIE_PLACES, cleanStory, providerCommand, cleanClipProvider, priceCommand, BUYER_TYPES, AWARENESS_STAGES, cleanBuyer, photosCommand, PHOTO_CHOICES, undoCommand, UNDO_STATES, cleanTrack, trackRightsCommand, musicCommand, cleanMusic, mayaCommand, timelineCommand, cleanMaya, cleanTimeline, chatMessage, cleanChats, CHAT_TYPES, layersCommand, reopenCommand, REOPEN_FROM, soundCommand, CUT_LAYERS, viewCommand, retryCommand, cleanCraft, cleanStart, craftData, ideaCommand, craftCommand, hookCommand, voCommand, shotCommand, cleanImage, VIDEO_LIMIT_USD, CLAUDE_MODELS, cleanModel, generateCommand, framesCommand, remakeCommand, clipCommand, buildCommand, cutCommand, cleanSlot, newRunId, cleanUpdate, cleanUpdates, cleanReady, actProblem, pickCommand, gateCommand };

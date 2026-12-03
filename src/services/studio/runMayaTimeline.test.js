@@ -168,3 +168,13 @@ test("undo takes back the last change, and a clip's decision can be taken back (
   assert.deepEqual(step.frames, [{ ref: "hook/still", state: "pending", note: null }]);
   assert.throws(() => clipCommand(run({ state: "storyboard", frames: [{ ref: "hook/still", state: "pending" }] }), { ref: "hook/still", decision: "undo" }), /no decision to take back/);
 });
+
+test("the layers' progress is kept clean, and null clears it (Preetham, 2026-12-03)", () => {
+  const { cleanProgress } = require("./runService");
+  const p = { kind: "layers", step: 2, of: 4, label: "Drawing the video without text", startedAt: "2026-12-03T10:00:00.000Z", expectedSeconds: 271 };
+  assert.deepEqual(cleanProgress([{ runId: "1793500000.000001", progress: p }]), [{ runId: "1793500000.000001", progress: p }]);
+  assert.deepEqual(cleanProgress([{ runId: "1793500000.000001", progress: null }]), [{ runId: "1793500000.000001", progress: null }]);
+  assert.deepEqual(cleanProgress([{ runId: "x", progress: { kind: "other" } }, { progress: p }, "junk"]), []);
+  assert.deepEqual(cleanProgress(undefined), []);
+  assert.equal(cleanProgress([{ runId: "x", progress: { ...p, step: 9, expectedSeconds: 99999, startedAt: "bad" } }])[0].progress.step, 4);
+});

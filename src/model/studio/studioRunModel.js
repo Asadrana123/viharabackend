@@ -94,6 +94,8 @@ const runSchema = new mongoose.Schema(
     clipProvider: { type: mongoose.Schema.Types.Mixed, default: null },
     // The area line (D-090): the lines the property may show today, best first, and the one the video uses.
     area: { type: mongoose.Schema.Types.Mixed, default: null },
+    // Where a long step is (the layers export), for the Studio's progress bar (Preetham, 2026-12-03); null when none runs.
+    progress: { type: mongoose.Schema.Types.Mixed, default: null },
     // The stuck error last reported to the Problems page, so it is reported once.
     stuckReported: { type: String, default: null },
     commands: { type: [commandSchema], default: [] },
