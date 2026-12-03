@@ -86,3 +86,32 @@ test("a /find financing buyer is only matched to homes with financing on, or one
     assert.notEqual(scorePair({ ...lead, budget: { min: null, max: 500000 }, engagement: {} }, { price: 300000, regions: [], ...prop }), null);
   }
 });
+
+test("an application link must be https, and buyers only learn that there is one", () => {
+  const link = "https://simplenexus.com/homehub/signup/TONY@USMTG.COM";
+  const saved = cleanLoans([{ ...dscr, applicationUrl: link }], [], partners);
+  assert.equal(row(saved, "dscr").applicationUrl, link);
+  assert.throws(() => cleanLoans([{ ...dscr, applicationUrl: "http://example.com" }], [], partners), /https/);
+  assert.throws(() => cleanLoans([{ ...dscr, applicationUrl: "not a link" }], [], partners), /web address/);
+  // Left out of the request: the saved link stays.
+  assert.equal(row(cleanLoans([{ ...dscr }], saved, partners), "dscr").applicationUrl, link);
+  const offer = publicFinancing(true, saved);
+  assert.equal(offer.loans[0].apply, true);
+  assert.ok(!JSON.stringify(offer).includes("simplenexus"));
+  assert.equal(publicFinancing(true, cleanLoans([dscr], [], partners)).loans[0].apply, undefined);
+});
+
+test("the terms get a Financing section only when financing is on", () => {
+  const on = getPropertyDisclaimers({ state: "CA", financing: { enabled: true, loans: [{ loanType: "residential", name: "Home loan" }] } });
+  const off = getPropertyDisclaimers({ state: "CA" });
+  const fin = on.legalSections.find((s) => s.heading === "Financing");
+  assert.ok(fin && /^You're leaving Vihara/.test(fin.paragraphs[0]) && /not guaranteed/.test(fin.paragraphs[0]));
+  assert.ok(!off.legalSections.some((s) => s.heading === "Financing"));
+});
+
+test("the disclaimer's bold lead is the text up to the first colon", () => {
+  const { splitLead } = require("./financingDisclaimer");
+  assert.deepEqual(splitLead("Before you continue: you're leaving."), { lead: "Before you continue:", rest: "you're leaving." });
+  assert.deepEqual(splitLead("Antes de continuar: estás saliendo."), { lead: "Antes de continuar:", rest: "estás saliendo." });
+  assert.deepEqual(splitLead("No lead here. Rates: none."), { lead: "", rest: "No lead here. Rates: none." });
+});

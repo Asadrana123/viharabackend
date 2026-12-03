@@ -7,6 +7,7 @@
 //   POST /api/v1/property-lead/lead/:id/phone/verify  { key, code }                               check the code
 //   POST /api/v1/property-lead/lead/:id/phone/skip    { key }                                     "Skip, Maya will still call you"
 //   POST /api/v1/property-lead/lead/:id/email         { key, email }                              "Wrong email?"
+//   POST /api/v1/property-lead/lead/:id/financing     { key, step: "shown" | "continue" }         "One last step" screen
 // The website's (vihara.ai/s/<token> and vihara.ai/b/<ref>):
 //   GET  /api/v1/deal-sheet/:token              the sheet's data (opening it no longer confirms the number: v3)
 //   GET  /api/v1/deal-sheet/book/:ref?k=...     where /b/<ref> redirects: the strategy call, then the walkthrough
@@ -162,6 +163,25 @@ const changeEmail = catchAsyncError(async (req, res, next) => {
   res.json({ success: true });
 });
 
+/**
+ * POST /lead/:id/financing — the "One last step" screen of a financing buyer whose loan has an application link.
+ * step "shown": the screen and its disclaimer are on screen (financing_disclaimer_shown_at, first time only).
+ * step "continue": they tapped "Continue to pre-approval" (financing_disclaimer_ack_at, first time only).
+ * Answers { url }: the application, so the button still works if the page lost it.
+ */
+const financingStep = catchAsyncError(async (req, res, next) => {
+  const lead = await leadWithKey(req);
+  if (!lead || !lead.financingApplyUrl) return next(new ErrorHandler(NOT_FOUND, 404));
+  const field = { shown: "financing_disclaimer_shown_at", continue: "financing_disclaimer_ack_at" }[req.body?.step];
+  if (!field) return next(new ErrorHandler("step must be shown or continue", 400));
+  const now = new Date();
+  const $set = { [field]: now };
+  // Tapping the button means the screen was shown, even if the "shown" call was lost.
+  if (field === "financing_disclaimer_ack_at" && !lead.financing_disclaimer_shown_at) $set.financing_disclaimer_shown_at = now;
+  if (!lead[field]) await PropertyLead.updateOne({ _id: lead._id }, { $set });
+  res.json({ success: true, url: lead.financingApplyUrl });
+});
+
 /** GET /deal-sheet/:token — the sheet's data for vihara.ai/s/<token>. Counts the open. */
 const getDealSheet = catchAsyncError(async (req, res, next) => {
   const token = String(req.params.token || "");
@@ -233,4 +253,4 @@ const getBookingLink = catchAsyncError(async (req, res) => {
   res.json({ success: true, url: `${late ? WALKTHROUGH_URL : STRATEGY_CALL_URL}?${q}` });
 });
 
-module.exports = { sendPhoneCode, verifyPhoneCode, skipPhoneCode, changeEmail, getDealSheet, getDealSheetPdf, getBookingLink };
+module.exports = { sendPhoneCode, verifyPhoneCode, skipPhoneCode, changeEmail, financingStep, getDealSheet, getDealSheetPdf, getBookingLink };

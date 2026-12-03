@@ -5,6 +5,7 @@
 // seller auction-closed email (utils/termsPdfExport.js).
 
 const { offeredLoans } = require("../financing");
+const { currentDisclaimer, splitLead } = require("../../services/property/financingDisclaimer");
 
 // ============================================================
 // Common (state-neutral) bullet disclaimers — apply to every property. The payment line follows Manage Listings →
@@ -117,6 +118,13 @@ const COMMON_SECTIONS = [
     ]
   }
 ];
+
+// Properties with financing on only: Vihara isn't the lender (Prajwal, 3 Dec 2026). The words are the "One last step"
+// screen's (Manage Listings → Financing → Disclaimer wording), without its "Before you continue:" lead.
+const financingSectionsFor = (product) =>
+  offeredLoans(product).length
+    ? [{ heading: "Financing", paragraphs: [splitLead(currentDisclaimer().exitNote).rest.replace(/^./, (c) => c.toUpperCase())] }]
+    : [];
 
 const IMPORTANT_NOTICE = {
   heading: "Important Notice",
@@ -257,7 +265,7 @@ const getPropertyDisclaimers = (product = {}) => {
 
   return {
     bulletDisclaimers: bulletDisclaimersFor(product),
-    legalSections: [...COMMON_SECTIONS, compliance, IMPORTANT_NOTICE]
+    legalSections: [...COMMON_SECTIONS, ...financingSectionsFor(product), compliance, IMPORTANT_NOTICE]
   };
 };
 
@@ -266,6 +274,7 @@ const getPropertyDisclaimers = (product = {}) => {
 const legalSections = [...COMMON_SECTIONS, IMPORTANT_NOTICE];
 
 module.exports = {
+  financingSectionsFor,
   bulletDisclaimersFor,
   legalSections,
   getPropertyDisclaimers

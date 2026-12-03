@@ -14,6 +14,7 @@ const {
   buildAuctionReportExcelBuffer
 } = require("../../utils/sellerReportExport");
 const { renderTermsPdfBuffer, renderReportWithTermsPdfBuffer } = require("../../utils/termsPdfExport");
+const { getDisclaimer: getFinancingDisclaimer } = require("../../services/property/financingDisclaimer");
 const PDFDocument = require("pdfkit");
 const mongoose = require("mongoose");
 const sendEmail = require("../../utils/sendEmail");
@@ -640,6 +641,7 @@ exports.sendAuctionClosedSellerReport = async (auctionId, roundId = null) => {
     // With bids: one PDF (report + Terms & Conditions) plus the Excel report.
     // Without bids: just the Terms & Conditions PDF. Rendered once and reused
     // for every recipient.
+    await getFinancingDisclaimer(); // the terms' Financing section, in today's words
     let attachments;
     if (report.bids.length > 0) {
       const [pdfBuffer, excelBuffer] = await Promise.all([

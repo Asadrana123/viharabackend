@@ -121,8 +121,12 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
 
   // ── Create the lead — compound unique (propertySlug, phoneNormalized) gate ──
   const finance = cashOnly ? "no" : needsFinancing;
-  // The loan must be one this property offers; the partner behind it is saved on the lead (internal).
-  const loan = await leadLoan(property, finance === "yes" ? loanType : "");
+  // The loan must be one this property offers; the partner behind it is saved on the lead (internal). A loan with an
+  // application link asks no loan questions on /deal, so a missing loan type means that one.
+  const pickedLoan = loanType || (property.financing?.loans || []).find((l) => l.apply)?.loanType || "";
+  const { loan, applicationUrl } = await leadLoan(property, finance === "yes" ? pickedLoan : "");
+  // /deal only: after sign-up the form shows the disclaimer and a button to the partner's application.
+  const applyUrl = isDeal ? applicationUrl : "";
   let lead;
   let ids = isDeal ? dealSheetService.newIdentifiers() : null;
   for (let attempt = 1; ; attempt++) {
@@ -139,6 +143,7 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
       downPayment: downPaymentFrom(downPayment, finance),
       // Financing buyers only.
       ...loan,
+      financingApplyUrl: applyUrl,
       preApproved: preApprovedFrom(preApproved, finance),
       quotePrice: hasQuote ? quoteNum : null,
       timezone: timezone || "",
@@ -231,6 +236,7 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
       bookUrl: bookUrl(lead.ref, ids.token),
       sheetUrl: sheetUrl(ids.token),
       cashOnly,
+      ...(applyUrl && { applyUrl }),
     }),
     ...(lead.isQaTest && { qaTest: { suppressed: [...(consent === true ? ["call"] : []), "slack", "enrichment", "brevo", "vtext"] } }),
   });
@@ -407,7 +413,7 @@ const registerForDeals = catchAsyncError(async (req, res, next) => {
         needsFinancing: needsFinancingFrom(needsFinancing),
         downPayment: downPaymentFrom(downPayment, needsFinancing),
         // Saved only on the deals that offer this loan, with the partner behind it (internal).
-        ...(await leadLoan(property, needsFinancing === "yes" ? loanType : "")),
+        ...(await leadLoan(property, needsFinancing === "yes" ? loanType : "")).loan,
         quotePrice: null,
         timezone: timezone || "",
         consent: consent === true,

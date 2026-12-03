@@ -67,6 +67,12 @@ const propertyLeadSchema = new mongoose.Schema(
       default: null,
     },
     preApproved: { type: Boolean, default: null }, // true | false for financing buyers; null otherwise
+    // /deal financing buyers on a loan with an application link (Manage Listings → Financing): the partner's
+    // application they were offered after sign-up, when the "One last step" screen and its disclaimer showed, and when
+    // they tapped "Continue to pre-approval" (POST /lead/:id/financing). Internal.
+    financingApplyUrl: { type: String, default: "" },
+    financing_disclaimer_shown_at: { type: Date, default: null },
+    financing_disclaimer_ack_at: { type: Date, default: null },
 
     // Buyer's quoted price (Quote Your Price funnel), in whole dollars. Set from
     // the client's slider (estimate +/- 30%, or fixed numbers for some properties;

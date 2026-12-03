@@ -46,7 +46,21 @@ function paymentFact(product, { spoken = false } = {}) {
   return spoken ? `Cash or financing: ${loans.join(", or ")}` : `Cash or financing (${loans.join(", ")})`;
 }
 
+// The financing disclaimer (Prajwal, 3 Dec 2026; a draft until their lawyer checks it). Admins can change the words in
+// Manage Listings → Financing → Disclaimer wording (services/property/financingDisclaimer.js); these are the defaults.
+//   formNote   small grey text under the Financing choice on the deal form, on every property with financing on
+//   exitNote   the "One last step" screen before a buyer leaves for a lender's application, and the terms' Financing
+//              section (without its bold "Before you continue:" lead). The text up to the first colon is shown in bold.
+const DISCLAIMER_DEFAULTS = {
+  formNote: "Vihara is not a lender and does not make loans or credit decisions. Financing is offered by an independent lending partner.",
+  formNoteEs: "Vihara no es un prestamista y no otorga préstamos ni toma decisiones de crédito. El financiamiento lo ofrece un socio hipotecario independiente.",
+  exitNote: "Before you continue: you're leaving Vihara for our independent lending partner's website. Vihara is not a lender or mortgage broker and does not make loans, set rates or terms, or approve credit. Any loan application, pre-approval, rate, fee or decision is between you and the lender, under their terms and privacy policy. Vihara is not responsible for the lender's services, decisions or communications. Choosing financing does not change your offer or your place in the sale. Loan approval is not guaranteed.",
+  exitNoteEs: "Antes de continuar: estás saliendo de Vihara hacia el sitio web de nuestro socio hipotecario independiente. Vihara no es un prestamista ni un corredor hipotecario y no otorga préstamos, fija tasas o condiciones, ni aprueba crédito. Cualquier solicitud, precalificación, tasa, cargo o decisión sobre el préstamo es entre tú y el prestamista, bajo sus términos y su política de privacidad. Vihara no es responsable de los servicios, decisiones o comunicaciones del prestamista. Elegir financiamiento no cambia tu oferta ni tu lugar en la venta. La aprobación del préstamo no está garantizada.",
+};
+const DISCLAIMER_FIELDS = Object.keys(DISCLAIMER_DEFAULTS);
+
 module.exports = {
+  DISCLAIMER_DEFAULTS, DISCLAIMER_FIELDS,
   LOAN_SPOKEN, offeredLoans, paymentFact,
   LOAN_TYPES, LOAN_LABELS, PARTNER_TYPES, PARTNER_STATUSES, PARTNER_STATUS_LABELS, FINANCEABILITY_LABELS, SEED_PARTNERS,
 };

@@ -8,8 +8,10 @@ const { createTweakPercent, isValidTweakPercent } = require("../../services/prop
 const {
     bulletDisclaimersFor,
     legalSections,
-    getPropertyDisclaimers
+    getPropertyDisclaimers,
+    financingSectionsFor
 } = require("../../config/property/termsAndConditions");
+const { getDisclaimer: loadFinancingDisclaimer } = require("../../services/property/financingDisclaimer");
 const { createProductWithFinancing } = require("../../services/property/financingService");
 const { aiSearch, AiSearchError } = require("../../services/aiSearch/aiSearchService");
 
@@ -159,8 +161,11 @@ exports.getProductTermsBySlug = catchAsyncError(async (req, res, next) => {
     if (!product) {
         return next(new Errorhandler("Property not found", 404));
     }
+    await loadFinancingDisclaimer(); // the Financing section's words, fresh
     if (req.query.general === "1") {
-        return res.json({ success: true, bulletDisclaimers: bulletDisclaimersFor(product), legalSections });
+        // The shared sections, then Financing (when on) before the closing Important Notice.
+        const sections = [...legalSections.slice(0, -1), ...financingSectionsFor(product), legalSections[legalSections.length - 1]];
+        return res.json({ success: true, bulletDisclaimers: bulletDisclaimersFor(product), legalSections: sections });
     }
     return res.json({ success: true, ...getPropertyDisclaimers(product) });
 });

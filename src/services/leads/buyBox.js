@@ -120,7 +120,9 @@ const needsBusinessPurposeLender = ({ loanType } = {}) => !!loanType && !["resid
 const loanLine = (lead = {}) => {
   const loan = loanTypeLabel(lead);
   if (!loan) return "";
-  const approval = lead.preApproved === true ? "pre-approved" : lead.preApproved === false ? "not pre-approved yet" : "pre-approval not given";
+  const approval = lead.financingApplyUrl
+    ? "sent to the partner's own application"
+    : lead.preApproved === true ? "pre-approved" : lead.preApproved === false ? "not pre-approved yet" : "pre-approval not given";
   return `${loan}, ${approval} → ${lead.financingPartner?.name || (needsBusinessPurposeLender(lead) ? "needs an investor lender" : "bank partner")}`;
 };
 // For Brevo's LOAN_TYPE: "home loan" / "rental loan (DSCR)" / "fix-and-flip loan", or their own words for "other".

@@ -88,6 +88,7 @@ const productSchema = new mongoose.Schema({
                 name: String,       // "Rental loan (DSCR)"
                 nameEs: String,     // "other" only; the website translates the rest
                 minDownPct: Number, // null = not filled in
+                apply: Boolean,     // true = the partner has its own application: the deal form sends financing buyers there
             }],
             default: [],
         },

@@ -17,6 +17,9 @@ const loanSchema = new mongoose.Schema(
     partnerStatus: { type: String, enum: PARTNER_STATUSES, default: "pending" },
     partnerStatusAt: { type: Date, default: null }, // when the status last changed
     internalNote: { type: String, default: "" },
+    // The partner's own application (https). When set, /deal financing buyers skip our loan questions and, after
+    // sign-up, see the disclaimer and a button to it. Internal: buyers get the link, never the text of it on our pages.
+    applicationUrl: { type: String, default: "" },
     updatedBy: { type: String, default: "" },
     updatedAt: { type: Date, default: null },
   },

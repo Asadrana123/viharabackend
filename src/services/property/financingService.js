@@ -28,8 +28,22 @@ function pctFrom(v, label) {
 
 const emptyLoan = (loanType) => ({
   loanType, otherName: "", otherNameEs: "", enabled: false, partnerId: null, minDownPct: null, rateRange: "", maxLtv: null,
-  partnerStatus: "pending", partnerStatusAt: null, internalNote: "", updatedBy: "", updatedAt: null,
+  partnerStatus: "pending", partnerStatusAt: null, internalNote: "", applicationUrl: "", updatedBy: "", updatedAt: null,
 });
+
+/** "" or an https address (an application link). Throws a 400 for anything else. */
+function httpsUrl(v, label) {
+  const s = str(v, 500);
+  if (!s) return "";
+  let u;
+  try {
+    u = new URL(s);
+  } catch {
+    throw bad(`${label}: that isn't a web address`);
+  }
+  if (u.protocol !== "https:") throw bad(`${label}: the link must start with https://`);
+  return u.toString();
+}
 
 const loanName = (loan) => (loan.loanType === "other" && loan.otherName ? loan.otherName : LOAN_LABELS[loan.loanType]);
 
@@ -64,6 +78,7 @@ function cleanLoans(input, saved, partners) {
       maxLtv: pctFrom(raw.maxLtv, `${label}: max LTV`),
       partnerStatus: raw.partnerStatus || "pending",
       internalNote: str(raw.internalNote, 1000),
+      applicationUrl: raw.applicationUrl === undefined ? before.applicationUrl || "" : httpsUrl(raw.applicationUrl, `${label}: application link`),
     };
     if (!PARTNER_STATUSES.includes(loan.partnerStatus)) throw bad(`${label}: unknown partner status`);
     if (loan.partnerId && !byId.has(loan.partnerId)) throw bad(`${label}: that partner isn't in the Partners list`);
@@ -84,7 +99,7 @@ function cleanLoans(input, saved, partners) {
 
 const FIELD_LABELS = {
   otherName: "name", otherNameEs: "Spanish name", minDownPct: "minimum down payment", rateRange: "rate range",
-  maxLtv: "max LTV", partnerStatus: "partner status", internalNote: "internal note",
+  maxLtv: "max LTV", partnerStatus: "partner status", internalNote: "internal note", applicationUrl: "application link",
 };
 
 /** The history entries between two states: [{ field, oldValue, newValue, text }]. */
@@ -134,6 +149,8 @@ function publicFinancing(enabled, loans) {
       name: loanName(l),
       nameEs: l.loanType === "other" ? l.otherNameEs || l.otherName : "",
       minDownPct: l.minDownPct > 0 ? l.minDownPct : null,
+      // Only that there is one: the link itself goes to a buyer in their sign-up response (leadLoan).
+      ...(l.applicationUrl ? { apply: true } : {}),
     })),
   };
 }
@@ -246,19 +263,23 @@ async function savePartner(id, body) {
 
 /**
  * The loan a buyer picked, checked against what this property offers, plus the partner behind it (internal).
- * Returns { loanType, loanTypeOther, financingPartner }; loanType is "" when it isn't offered here.
+ * Returns { loan: { loanType, loanTypeOther, financingPartner }, applicationUrl }; loanType is "" when it isn't
+ * offered here. applicationUrl is the partner's application ("" when there is none).
  */
 async function leadLoan(product, loanType) {
-  const none = { loanType: "", loanTypeOther: "", financingPartner: null };
+  const none = { loan: { loanType: "", loanTypeOther: "", financingPartner: null }, applicationUrl: "" };
   const offered = product?.financing?.enabled === true && product.financing.loans?.find((l) => l.loanType === loanType);
   if (!offered) return none;
   const record = await PropertyFinancing.findOne({ propertyId: product._id }).select("loans").lean();
-  const partnerId = record?.loans.find((l) => l.loanType === loanType)?.partnerId;
-  const partner = partnerId ? await Partner.findById(partnerId).select("name").lean() : null;
+  const row = record?.loans.find((l) => l.loanType === loanType);
+  const partner = row?.partnerId ? await Partner.findById(row.partnerId).select("name").lean() : null;
   return {
-    loanType,
-    loanTypeOther: loanType === "other" ? offered.name : "",
-    financingPartner: partner ? { partnerId: partner._id, name: partner.name } : null,
+    loan: {
+      loanType,
+      loanTypeOther: loanType === "other" ? offered.name : "",
+      financingPartner: partner ? { partnerId: partner._id, name: partner.name } : null,
+    },
+    applicationUrl: row?.applicationUrl || "",
   };
 }
 
@@ -295,6 +316,7 @@ async function takeUploadFinancing(item) {
       maxLtv: pick(r, "maxLtv", "max_ltv"),
       partnerStatus: pick(r, "partnerStatus", "partner_status"),
       internalNote: pick(r, "internalNote", "internal_note"),
+      applicationUrl: pick(r, "applicationUrl", "application_url"),
     };
   });
   const clean = cleanLoans(loans, [], partners);
