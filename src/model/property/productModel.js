@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { LOAN_TYPES } = require("../../config/financing");
 function slugify(str) {
     return String(str || "")
         .toLowerCase()
@@ -75,7 +76,23 @@ const productSchema = new mongoose.Schema({
         enum: ['Single Family', 'Condo, Townhouse, other single unit', 'Multi-family', 'Land'],
         required: true,
     },
-    // How this home can be financed, from the financing playbook (set in Manage Listings → Details):
+    // What buyers may see of this property's financing (Manage Listings → Financing). Off = cash only.
+    // Written only by services/property/financingService.js; partners, rates and notes live in propertyFinancingModel,
+    // because this document goes out on public endpoints.
+    financing: {
+        enabled: { type: Boolean, default: false },
+        loans: {
+            type: [{
+                _id: false,
+                loanType: { type: String, enum: LOAN_TYPES },
+                name: String,       // "Rental loan (DSCR)"
+                nameEs: String,     // "other" only; the website translates the rest
+                minDownPct: Number, // null = not filled in
+            }],
+            default: [],
+        },
+    },
+    // What this home can qualify for, from the financing playbook (set in Manage Listings → Financing, internal):
     // cash_bridge_only = needs major work, a regular home loan won't fund it; dscr_ready = rental (DSCR) loan;
     // owner_ready = home loan for an owner-occupant. Drives the advisor flag loan_buyer_on_cash_only_home.
     financeability: {

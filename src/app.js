@@ -15,6 +15,7 @@ const { expressCorsOptions, dropPreviewCookies } = require("./config/corsConfig"
 const userRoutes = require("./routes/users/userRoutes");
 const adminRoutes = require("./routes/users/adminRoutes");
 const productRoutes = require("./routes/property/productRoutes");
+const financingRoutes = require("./routes/property/financingRoutes");
 const contactRoutes = require("./routes/integrations/contactRoutes");
 const sellPropertyRoutes = require("./routes/property/sellPropertyRoutes");
 const saveSearchRoutes = require("./routes/property/savedSearch");
@@ -161,6 +162,7 @@ app.get("/", (req, res) => {
 app.use('/api/v1/user', userRoutes);
 app.use('/api/v1/admin', adminRoutes);
 app.use('/api/v1/product', productRoutes);
+app.use('/api/v1/financing', financingRoutes); // Manage Listings → Financing (admin only)
 app.use("/api/saveContact", contactRoutes);
 app.use("/api/sellProperty", sellPropertyRoutes);
 app.use("/api/user/save-searches", saveSearchRoutes);

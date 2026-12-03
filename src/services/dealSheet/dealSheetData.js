@@ -137,7 +137,7 @@ function saleTimeLabel(deal) {
   return `${dt.toFormat("cccc, LLL d, h:mm a ZZZZ")}${zone ? ` (${zone})` : ""}`;
 }
 
-const LOAN_NAME = { residential: "home loan", dscr: "rental loan (DSCR)", fix_flip: "fix-and-flip loan" };
+const LOAN_NAME = { residential: "home loan", fha: "FHA loan", va: "VA loan", dscr: "rental loan (DSCR)", fix_flip: "fix-and-flip loan" };
 
 /** The sheet's headline number and its words, at their price (same maths as hookLine). */
 function headline(sheet) {

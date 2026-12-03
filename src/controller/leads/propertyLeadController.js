@@ -25,8 +25,9 @@ const { onPropertyLeadSignup } = require("../../services/propertyEmail/propertyE
 const { auctionPageUrl, listingPageUrl } = require("../../config/siteUrls");
 const {
   touchesFrom, trackingFrom, needsFinancingFrom, needsFinancingLabel, downPaymentFrom,
-  loanTypeFrom, loanTypeOtherFrom, preApprovedFrom, loanLine, loanTypeBrevo, advisorFlags,
+  preApprovedFrom, loanLine, loanTypeBrevo, advisorFlags,
 } = require("../../services/leads/buyBox");
+const { leadLoan } = require("../../services/property/financingService");
 const { maskPhone } = require("../../utils/maskPii");
 const { TIMELINES, PURPOSES, isCashOnly, sheetUrl, bookUrl } = require("../../config/dealSheet");
 const dealSheetService = require("../../services/dealSheet/dealSheetService");
@@ -51,7 +52,7 @@ async function resolveLandingProperty(slug, next) {
   }
   const product = await productModel
     .findOne({ slug: slug.trim().toLowerCase() })
-    .select("_id slug productName street city state zipCode isLandingPage brevoListId emailSequenceEnabled startBid image features auctionStartDate auctionEndDate financeability")
+    .select("_id slug productName street city state zipCode isLandingPage brevoListId emailSequenceEnabled startBid image features auctionStartDate auctionEndDate financeability financing")
     .lean();
   if (!product) {
     next(new ErrorHandler("Property not found", 404));
@@ -82,7 +83,7 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
   const {
     fullName, phone, email, buyerType, needsFinancing, downPayment, timezone,
     consent, consentText, consentTimestamp, eventId, quotePrice,
-    smsConsent, smsConsentText, loanType, loanTypeOther, preApproved,
+    smsConsent, smsConsentText, loanType, preApproved,
     form, purpose, timeline, language,
   } = req.body;
   // The /deal form: the private deal sheet, the phone code, and Maya calling once the number is confirmed
@@ -120,6 +121,8 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
 
   // ── Create the lead — compound unique (propertySlug, phoneNormalized) gate ──
   const finance = cashOnly ? "no" : needsFinancing;
+  // The loan must be one this property offers; the partner behind it is saved on the lead (internal).
+  const loan = await leadLoan(property, finance === "yes" ? loanType : "");
   let lead;
   let ids = isDeal ? dealSheetService.newIdentifiers() : null;
   for (let attempt = 1; ; attempt++) {
@@ -134,9 +137,8 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
       buyerType: buyerType || "",
       needsFinancing: needsFinancingFrom(finance),
       downPayment: downPaymentFrom(downPayment, finance),
-      // /deal form, financing buyers only (buyBox.js drops them for cash and unknown values).
-      loanType: loanTypeFrom(loanType, finance),
-      loanTypeOther: loanTypeOtherFrom(loanTypeOther, loanType, finance),
+      // Financing buyers only.
+      ...loan,
       preApproved: preApprovedFrom(preApproved, finance),
       quotePrice: hasQuote ? quoteNum : null,
       timezone: timezone || "",
@@ -259,7 +261,7 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
       { label: "Buyer Type", value: lead.buyerType },
       { label: "Needs Financing", value: needsFinancingLabel(lead.needsFinancing) },
       ...(lead.downPayment ? [{ label: "Down Payment", value: lead.downPayment }] : []),
-      // Lender matching: our bank partner only does home loans; anything else needs an investor lender.
+      // The loan and the partner to route them to (Slack is internal).
       ...(loanLine(lead) ? [{ label: "Loan", value: loanLine(lead) }] : []),
       ...(advisorFlags(lead, property).length ? [{ label: "Flags", value: advisorFlags(lead, property).join(", ") }] : []),
       { label: isDeal ? "Their price" : "Quote", value: hasQuote ? `$${quoteNum.toLocaleString("en-US")}` : "—" },
@@ -323,12 +325,11 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
     // Vtext's own automated signup text — independent of and in addition to
     // the Brevo sync above. A quoted price gets the "Quote your price" text
     // (VTEXT_AUTO_SIGNUP_TEXT_ENABLED, see vtextAutoSignupService.js). A
-    // financing buyer with no price, or from the /deal financing path (it
-    // always sends a loanType, and now asks for a price too), gets the
-    // financing text instead (vtextFormIntroService.js, form "dealFinancing").
+    // financing buyer with no price gets the financing text instead
+    // (vtextFormIntroService.js, form "dealFinancing").
     if (isDeal) {
       // The deal sheet text above is their only sign-up text.
-    } else if (lead.needsFinancing === "yes" && (lead.loanType || !(Number(lead.quotePrice) > 0))) {
+    } else if (lead.needsFinancing === "yes" && !(Number(lead.quotePrice) > 0)) {
       maybeSendFormIntroText({
         form: "dealFinancing",
         leadType: "property",

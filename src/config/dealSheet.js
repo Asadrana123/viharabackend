@@ -4,14 +4,7 @@
 // Every /deal sign-up gets a 2-page PDF at their price, emailed (E1, template 198), and a short text saying so.
 // Buyers who tick the Maya box also get a 6-digit code in that text.
 //
-// Deals are matched on the START of the slug, so the city ending doesn't matter. The website has the same two
-// lists in components/deal-form/dealSheet.ts; change both together.
-
 const { getSiteUrl } = require("./siteUrls");
-
-// Cash-only deals: no "How will you pay?" question; pay is always cash. A deal with cashOnly: true wins over this.
-// El Paso only: West Hollywood (960 Larrabee St) is back on financing (Prajwal, 21 Nov 2026).
-const CASH_ONLY_PREFIXES = ["8206-loma-vista-pl"];
 
 // The bank's pre-approval link for home-loan buyers (template 293 PREAPPROVAL_URL). Not known yet: set it here or
 // in DEAL_PREAPPROVAL_URL and the email starts linking it, no template change. Never name the lender to buyers.
@@ -46,14 +39,8 @@ const PDF_WAIT_MS = 60 * 1000;
 const TIMELINES = ["30d", "90d", "180d", "looking"];
 const PURPOSES = ["live_in", "rental", "house_hack", "fix_flip"];
 
-const startsWithAny = (slug, prefixes) => prefixes.some((p) => String(slug || "").startsWith(p));
-
-/** Is this deal cash only? */
-function isCashOnly(product) {
-  if (!product) return false;
-  if (product.cashOnly === true) return true;
-  return startsWithAny(product.slug, CASH_ONLY_PREFIXES);
-}
+/** Is this deal cash only? Yes unless financing is on in Manage Listings → Financing. */
+const isCashOnly = (product) => product?.financing?.enabled !== true;
 
 /** The deal's advisor as buyers see it: always none, so every buyer-facing place says "a Vihara advisor". */
 function advisorFor() {
@@ -67,7 +54,6 @@ const bookKey = (token) => String(token || "").slice(0, 8);
 const bookUrl = (ref, token) => `${getSiteUrl()}/b/${encodeURIComponent(ref)}?k=${bookKey(token)}`;
 
 module.exports = {
-  CASH_ONLY_PREFIXES,
   PREAPPROVAL_URL,
   STRATEGY_CALL_URL,
   WALKTHROUGH_URL,

@@ -3,8 +3,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const {
-  loanTypeFrom,
-  loanTypeOtherFrom,
   preApprovedFrom,
   needsBusinessPurposeLender,
   loanLine,
@@ -46,22 +44,6 @@ test("Brevo gets LOAN_TYPE, PRE_APPROVED and BUYER_TIER hot only for financing b
   for (const k of ["LOAN_TYPE", "PRE_APPROVED", "BUYER_TIER"]) assert.equal(k in cash, false, k);
 });
 
-test("loan type is kept only for financing buyers, and only known values", () => {
-  for (const t of ["residential", "dscr", "fix_flip", "other"]) assert.equal(loanTypeFrom(t, "yes"), t);
-  assert.equal(loanTypeFrom("dscr", "no"), "");
-  assert.equal(loanTypeFrom("dscr", ""), "");
-  assert.equal(loanTypeFrom("hard_money", "yes"), "");
-  assert.equal(loanTypeFrom(undefined, "yes"), "");
-});
-
-test("their own words are kept only with other, trimmed to 120 characters", () => {
-  assert.equal(loanTypeOtherFrom("  VA loan  ", "other", "yes"), "VA loan");
-  assert.equal(loanTypeOtherFrom("x".repeat(200), "other", "yes").length, 120);
-  assert.equal(loanTypeOtherFrom("VA loan", "dscr", "yes"), "");
-  assert.equal(loanTypeOtherFrom("VA loan", "other", "no"), "");
-  assert.equal(loanTypeOtherFrom(42, "other", "yes"), "");
-});
-
 test("pre-approved is true/false for financing buyers, null otherwise", () => {
   assert.equal(preApprovedFrom(true, "yes"), true);
   assert.equal(preApprovedFrom(false, "yes"), false);
@@ -75,7 +57,7 @@ test("Under 10% is a valid down payment", () => {
 });
 
 test("anything but a home loan needs a business-purpose lender", () => {
-  assert.equal(needsBusinessPurposeLender({ loanType: "residential" }), false);
+  for (const t of ["residential", "fha", "va"]) assert.equal(needsBusinessPurposeLender({ loanType: t }), false, t);
   for (const t of ["dscr", "fix_flip", "other"]) assert.equal(needsBusinessPurposeLender({ loanType: t }), true, t);
   assert.equal(needsBusinessPurposeLender({ loanType: "" }), false);
   assert.equal(needsBusinessPurposeLender({}), false);
@@ -83,6 +65,7 @@ test("anything but a home loan needs a business-purpose lender", () => {
 
 test("the advisor's line says the loan, pre-approval and which lender", () => {
   assert.equal(loanLine({ loanType: "residential", preApproved: true }), "home loan, pre-approved → bank partner");
+  assert.equal(loanLine({ loanType: "dscr", preApproved: false, financingPartner: { name: "Fay Financing" } }), "rental loan (DSCR), not pre-approved yet → Fay Financing");
   assert.equal(loanLine({ loanType: "dscr", preApproved: false }), "rental loan (DSCR), not pre-approved yet → needs an investor lender");
   assert.equal(loanLine({ loanType: "fix_flip", preApproved: true }), "fix-and-flip loan, pre-approved → needs an investor lender");
   assert.match(loanLine({ loanType: "other", loanTypeOther: "VA loan", preApproved: false }), /^other: "VA loan", not pre-approved yet/);

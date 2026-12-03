@@ -101,32 +101,26 @@ const DOWN_PAYMENT = ["Under 10%", "10-20%", "20-30%", "30% or more", "Not sure"
 const downPaymentFrom = (v, needsFinancing) =>
   needsFinancing === "yes" && DOWN_PAYMENT.includes(v) ? v : "";
 
-// "What kind of loan would you need?" and "Are you pre-approved?": the website's /deal form asks both, only when
-// the buyer picks Financing. Our bank partner only offers residential (home) loans; DSCR and fix-and-flip loans
-// are business-purpose and need an investor lender, so the advisor routes the buyer on this. Must match
-// LOAN_OPTIONS in the website's DealFormPage.tsx. Anything else (or no financing) is stored as "" / null.
-const LOAN_TYPES = ["residential", "dscr", "fix_flip", "other"];
-const LOAN_TYPE_LABELS = { residential: "home loan", dscr: "rental loan (DSCR)", fix_flip: "fix-and-flip loan" };
-const LOAN_TYPE_SPOKEN = { residential: "a regular home loan", dscr: "a rental loan, D S C R", fix_flip: "a fix-and-flip loan" };
-const LOAN_TYPE_OTHER_MAX = 120;
-const loanTypeFrom = (v, needsFinancing) => (needsFinancing === "yes" && LOAN_TYPES.includes(v) ? v : "");
-// Only with "other": their own words, trimmed and cut to 120 characters.
-const loanTypeOtherFrom = (v, loanType, needsFinancing) =>
-  loanTypeFrom(loanType, needsFinancing) === "other" && typeof v === "string" ? v.trim().slice(0, LOAN_TYPE_OTHER_MAX) : "";
+// "Which loan?" and "Are you pre-approved?": asked only when the buyer picks Financing on a property that offers it.
+// Home, FHA and VA loans are consumer loans; DSCR and fix-and-flip loans are business-purpose and need an investor
+// lender. The keys are config/financing.js LOAN_TYPES; financingService.leadLoan keeps only a loan the property offers.
+const LOAN_TYPE_LABELS = { residential: "home loan", fha: "FHA loan", va: "VA loan", dscr: "rental loan (DSCR)", fix_flip: "fix-and-flip loan" };
+const LOAN_TYPE_SPOKEN = { residential: "a regular home loan", fha: "an F H A loan", va: "a V A loan", dscr: "a rental loan, D S C R", fix_flip: "a fix-and-flip loan" };
 // true / false only for financing buyers who answered; null otherwise (cash, old clients, other forms).
 const preApprovedFrom = (v, needsFinancing) => (needsFinancing === "yes" && typeof v === "boolean" ? v : null);
 // The loan in words: the label, or their own words for "other" ("" when not given).
 const loanTypeLabel = ({ loanType, loanTypeOther } = {}) =>
   loanType === "other" ? (loanTypeOther ? `other: "${loanTypeOther}"` : "other") : LOAN_TYPE_LABELS[loanType] || "";
 // Advisor flag: anything but a home loan needs a business-purpose (investor) lender, not our bank partner.
-const needsBusinessPurposeLender = ({ loanType } = {}) => !!loanType && loanType !== "residential";
+const needsBusinessPurposeLender = ({ loanType } = {}) => !!loanType && !["residential", "fha", "va"].includes(loanType);
 // One line for the advisor (Slack post), e.g.
-// "rental loan (DSCR), not pre-approved yet → needs an investor lender" ("" for cash / no loan type).
+// "rental loan (DSCR), not pre-approved yet → Fay Financing" ("" for cash / no loan type). Leads from before the
+// Financing tab have no partner saved and say which kind of lender they need instead.
 const loanLine = (lead = {}) => {
   const loan = loanTypeLabel(lead);
   if (!loan) return "";
   const approval = lead.preApproved === true ? "pre-approved" : lead.preApproved === false ? "not pre-approved yet" : "pre-approval not given";
-  return `${loan}, ${approval} → ${needsBusinessPurposeLender(lead) ? "needs an investor lender" : "bank partner"}`;
+  return `${loan}, ${approval} → ${lead.financingPartner?.name || (needsBusinessPurposeLender(lead) ? "needs an investor lender" : "bank partner")}`;
 };
 // For Brevo's LOAN_TYPE: "home loan" / "rental loan (DSCR)" / "fix-and-flip loan", or their own words for "other".
 const loanTypeBrevo = ({ loanType, loanTypeOther } = {}) =>
@@ -284,9 +278,6 @@ module.exports = {
   touchesFrom,
   trackingFrom,
   needsFinancingFrom,
-  LOAN_TYPES,
-  loanTypeFrom,
-  loanTypeOtherFrom,
   preApprovedFrom,
   loanTypeLabel,
   needsBusinessPurposeLender,

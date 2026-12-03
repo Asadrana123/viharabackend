@@ -100,10 +100,9 @@ test("rental buyers lead with rent and yield", () => {
 });
 
 test("cash-only deals and advisors are matched on the start of the slug", () => {
-  assert.equal(isCashOnly({ slug: "960-larrabee-st-west-hollywood" }), false); // back on financing, 21 Nov 2026
-  assert.equal(isCashOnly({ slug: "8206-loma-vista-pl-el-paso-tx" }), true);
-  assert.equal(isCashOnly({ slug: "1983-law-st-new-orleans" }), false);
-  assert.equal(isCashOnly({ slug: "1983-law-st-new-orleans", cashOnly: true }), true);
+  assert.equal(isCashOnly({ slug: "8206-loma-vista-pl-el-paso" }), true);
+  assert.equal(isCashOnly({ slug: "241-10th-st-302-san-francisco", financing: { enabled: false } }), true);
+  assert.equal(isCashOnly({ slug: "241-10th-st-302-san-francisco", financing: { enabled: true } }), false);
   assert.equal(advisorFor({ slug: "1983-law-st-new-orleans" }), null);
   assert.equal(advisorFor({ slug: "960-larrabee-st-west-hollywood", advisor: { name: "Vin" } }), null);
   assert.equal(bookUrl("VH-3QW7", "abcdefghijk"), "https://www.vihara.ai/b/VH-3QW7?k=abcdefgh");

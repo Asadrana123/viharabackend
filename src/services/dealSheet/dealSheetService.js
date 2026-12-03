@@ -19,7 +19,7 @@ const { PDF_WAIT_MS } = require("../../config/dealSheet");
 
 // Everything dealSheetData and the email read from the inventory record.
 const PRODUCT_FIELDS =
-  "_id slug productName street city state zipCode propertyType assetType beds baths squareFootage startBid investmentData.valuation investmentData.rental occupancyStatus financeability auctionStartDate auctionEndDate image otherImages features isLandingPage emailSequenceEnabled brevoListId cashOnly advisor";
+  "_id slug productName street city state zipCode propertyType assetType beds baths squareFootage startBid investmentData.valuation investmentData.rental occupancyStatus financeability auctionStartDate auctionEndDate image otherImages features isLandingPage emailSequenceEnabled brevoListId financing advisor";
 
 // "VH-" + 4 characters with no look-alikes (no 0/O, 1/I/L).
 const REF_CHARS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";

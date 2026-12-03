@@ -58,9 +58,14 @@ const propertyLeadSchema = new mongoose.Schema(
     // Under 10% | 10-20% | 20-30% | 30% or more | Not sure ("" otherwise).
     downPayment: { type: String, default: "", trim: true },
     // /deal form, financing buyers only (services/leads/buyBox.js): the loan they need and whether they're
-    // pre-approved. residential = home loan (our bank partner); dscr | fix_flip | other need an investor lender.
-    loanType: { type: String, default: "", trim: true }, // residential | dscr | fix_flip | other | ""
-    loanTypeOther: { type: String, default: "", trim: true }, // their words when loanType is "other" (max 120)
+    // pre-approved. Only loan types turned on for the property (Manage Listings → Financing).
+    loanType: { type: String, default: "", trim: true }, // residential | fha | va | dscr | fix_flip | other | ""
+    loanTypeOther: { type: String, default: "", trim: true }, // the loan's name when loanType is "other" (max 120)
+    // The partner behind that loan when they signed up: who to route the lead to. Internal, never shown to buyers.
+    financingPartner: {
+      type: new mongoose.Schema({ partnerId: mongoose.Schema.Types.ObjectId, name: String }, { _id: false }),
+      default: null,
+    },
     preApproved: { type: Boolean, default: null }, // true | false for financing buyers; null otherwise
 
     // Buyer's quoted price (Quote Your Price funnel), in whole dollars. Set from

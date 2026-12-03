@@ -22,6 +22,7 @@ const MatchCallCampaign = require("../../model/calling/matchCallCampaignModel");
 const PropertyLead = require("../../model/leads/propertyLeadModel");
 const VtextContact = require("../../model/vtext/vtextContactModel");
 const { endCampaign } = require("../../services/buyerMatch/matchCallService");
+const { deleteFinancing } = require("../../services/property/financingService");
 const { endFollowUp } = require("../../services/vtext/vtextFollowUpEnd");
 
 /** DELETE /api/v1/product/admin/:id */
@@ -50,6 +51,7 @@ exports.deleteProduct = catchAsyncError(async (req, res, next) => {
     AuctionRound.deleteMany({ productId: id }),
     VoicePrompt.deleteMany({ propertyId: id }),
     PropertyEmailLead.deleteMany({ propertyId: id }),
+    deleteFinancing(id),
   ]);
   await Product.deleteOne({ _id: id });
 

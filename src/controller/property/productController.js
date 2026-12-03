@@ -10,6 +10,7 @@ const {
     legalSections,
     getPropertyDisclaimers
 } = require("../../config/property/termsAndConditions");
+const { createProductWithFinancing } = require("../../services/property/financingService");
 const { aiSearch, AiSearchError } = require("../../services/aiSearch/aiSearchService");
 
 // Admin — bulk-create from uploaded JSON. Each file may be one object or an array;
@@ -27,7 +28,7 @@ exports.createProductsBulk = catchAsyncError(async (req, res, next) => {
     // .create() per item so the pre-save hook runs (slug generation).
     for (let i = 0; i < items.length; i++) {
         try {
-            const doc = await productModel.create(items[i]);
+            const doc = await createProductWithFinancing(items[i], req.user);
             created.push({ _id: doc._id, slug: doc.slug, productName: doc.productName });
         } catch (err) {
             failed.push({ index: i, error: err.message });
@@ -75,7 +76,7 @@ exports.getProductById = catchAsyncError(async (req, res, next) => {
 });
 
 exports.createProduct = catchAsyncError(async (req, res) => {
-    const product = await productModel.create(req.body);
+    const product = await createProductWithFinancing(req.body, req.user);
     return res.json({ success: true, addedProduct: product });
 });
 
@@ -90,6 +91,7 @@ const LISTING_PROJECTION = {
     propertyType: 1, assetType: 1, onlineOrInPerson: 1, buyingType: 1, condition: 1,
     occupancyStatus: 1, isVacant: 1, reportedVacant: 1,
     startBid: 1, currentBid: 1, auctionStartDate: 1, auctionEndDate: 1, status: 1,
+    financing: 1, // buyer-safe: on/off, loan names, minimum down
     isLandingPage: 1, // the deal finder (/find) only offers deals that take leads
     "investmentData.valuation.ViharaValue": 1,
     "coordinates.parcel.lat": 1, "coordinates.parcel.lng": 1,
@@ -167,7 +169,7 @@ exports.getAllProductsAdmin = catchAsyncError(async (req, res) => {
     const products = await productModel
         .find({})
         // zipCode is not displayed, but resolvePropertyTimezone needs it for split-zone states
-        .select('productName street city state zipCode slug image showOnAuctions isLandingPage auctionEventLabel brevoListId brevoOutboundSmsListId emailSequenceEnabled isTestProperty status archived availableAreas startBid reservePrice minIncrement auctionStartDate auctionEndDate marketSync')
+        .select('productName street city state zipCode slug image showOnAuctions isLandingPage auctionEventLabel brevoListId brevoOutboundSmsListId emailSequenceEnabled isTestProperty status archived availableAreas startBid reservePrice minIncrement auctionStartDate auctionEndDate marketSync financing')
         .sort({ createdAt: -1 })
         .lean();
 
@@ -273,8 +275,6 @@ const BASIC_ENUMS = {
     propertyType: { values: ['Single Family', 'Condo, Townhouse, other single unit', 'Multi-family', 'Land'], required: true },
     assetType: { values: ['Reo Bank Owned', 'Foreclosure Homes', 'Short Sale'], required: false },
     occupancyStatus: { values: ['Vacant', 'Occupied', 'Reported Vacant'], required: false },
-    // Financing playbook (productModel.financeability). "Required" here only means blank is ignored: use "unknown".
-    financeability: { values: ['cash_bridge_only', 'dscr_ready', 'owner_ready', 'unknown'], required: true },
 };
 
 exports.updateProductBasicDetails = catchAsyncError(async (req, res, next) => {
@@ -337,7 +337,7 @@ exports.updateProductBasicDetails = catchAsyncError(async (req, res, next) => {
             street: product.street, city: product.city, county: product.county,
             state: product.state, zipCode: product.zipCode,
             propertyType: product.propertyType, assetType: product.assetType,
-            occupancyStatus: product.occupancyStatus, financeability: product.financeability,
+            occupancyStatus: product.occupancyStatus,
             beds: product.beds, baths: product.baths, squareFootage: product.squareFootage,
             lotSize: product.lotSize, yearBuilt: product.yearBuilt, monthlyHOADues: product.monthlyHOADues,
         }
