@@ -160,6 +160,8 @@ function cleanUpdate(u) {
       clipProvider: cleanClipProvider(u?.clipProvider),
       // The area line (D-090): the lines that pass today, best first, and the one the video uses.
       area: cleanArea(u?.area),
+      // Lines the editor saved that are longer than their cards, waiting for Yes or No (Preetham, 2026-12-03).
+      linesCheck: cleanLinesCheck(u?.linesCheck),
       framesPrice: Number(u?.framesPrice) || 0,
       clips: Array.isArray(u?.clips) ? u.clips.slice(0, 100).map((c) => ({ ref: clip(c?.ref, 120), state: clip(c?.state, 30), note: c?.note ? clip(c.note, 500) : null, slot: clip(c?.slot, 90), reused: c?.reused === true })) : [],
       cut: u?.cut ? { name: clip(u.cut.name, 120), state: clip(u.cut.state, 30), seconds: Number(u.cut.seconds) || 0 } : null,
@@ -419,9 +421,22 @@ function hookCommand(run, body) {
   return { command: { type: "hook", data: { hook } }, state: "package" };
 }
 
+/** Lines waiting for the editor's Yes or No, as the Creative OS reports them, or null. */
+function cleanLinesCheck(c) {
+  if (!c || typeof c !== "object" || !Array.isArray(c.beats) || !c.beats.length) return null;
+  const lines = c.lines && typeof c.lines === "object" ? Object.fromEntries(Object.entries(c.lines).slice(0, 20).map(([id, v]) => [clip(id, 40), clip(v, 800)])) : {};
+  return { lines, beats: c.beats.slice(0, 20).map((b) => ({ id: clip(b?.id, 40), from: Number(b?.from) || 0, to: Number(b?.to) || 0 })), by: clip(c.by, 80), at: clip(c.at, 40) };
+}
+
 /** The editor's own voiceover lines at the plan (D-047). Figures stay in {curly braces}. */
 function voCommand(run, body) {
   if (run.state !== "gate-a") throw new Error("This video is not waiting for its plan to be approved now, so its lines can no longer change here.");
+  // The editor's answer to lines longer than their cards (Preetham, 2026-12-03): Yes makes the cards longer, No keeps
+  // the Studio's lines.
+  if (body?.answer === "extend" || body?.answer === "keep") {
+    if (!run.linesCheck) throw new Error("There are no lines waiting for your answer any more. Click Refresh from server.");
+    return { command: { type: "vo", data: { lines: run.linesCheck.lines, answer: body.answer } }, state: "updating" };
+  }
   const lines = body?.lines && typeof body.lines === "object" ? body.lines : {};
   const story = run.story ?? [];
   const changed = Object.fromEntries(

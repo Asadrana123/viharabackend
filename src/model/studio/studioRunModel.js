@@ -96,6 +96,8 @@ const runSchema = new mongoose.Schema(
     area: { type: mongoose.Schema.Types.Mixed, default: null },
     // Where a long step is (the layers export), for the Studio's progress bar (Preetham, 2026-12-03); null when none runs.
     progress: { type: mongoose.Schema.Types.Mixed, default: null },
+    // Lines longer than their cards, waiting for the editor's Yes or No (Preetham, 2026-12-03).
+    linesCheck: { type: mongoose.Schema.Types.Mixed, default: null },
     // The stuck error last reported to the Problems page, so it is reported once.
     stuckReported: { type: String, default: null },
     commands: { type: [commandSchema], default: [] },
