@@ -41,7 +41,7 @@ const buyBoxSchema = new mongoose.Schema(
     loan_type: { type: String, default: "", trim: true }, // /find, financing only: config/financing.js LOAN_TYPES
     deals_12mo: { type: String, default: "", trim: true },
     // "How much are you ready to put down?" — only when not paying cash.
-    down_payment: { type: String, default: "", trim: true }, // under_10 | 10_20 | 20_25 | 25_plus | not_sure
+    down_payment: { type: String, default: "", trim: true }, // 10 | 20 | 20_plus (/find) | under_10 | 10_20 | 20_25 | 25_plus | not_sure
   },
   { _id: false }
 );

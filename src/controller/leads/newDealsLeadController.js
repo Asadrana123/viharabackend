@@ -59,9 +59,10 @@ const PROPERTY_TYPES = ["sfr", "condo", "mf_2_4", "mf_5_plus", "land", "mixed_us
 const CONTACT_PREFERENCES = ["email", "text", "call"];
 // "How much are you ready to put down?" — must match DOWN_OPTIONS in the
 // website's NewDealsPage.jsx. Kept only when they're not paying cash.
-const DOWN_PAYMENTS = ["under_10", "10_20", "20_25", "25_plus", "not_sure"];
+// 10 / 20 / 20_plus: /find, same as the /deal form (Prajwal, 3 Dec 2026). The others: the /new-deals page.
+const DOWN_PAYMENTS = ["10", "20", "20_plus", "under_10", "10_20", "20_25", "25_plus", "not_sure"];
 const DOWN_PAYMENT_LABELS = {
-  under_10: "Under 10%", "10_20": "10–20%", "20_25": "20–25%", "25_plus": "25%+", not_sure: "Not sure",
+  10: "10%", 20: "20%", "20_plus": "More than 20%", under_10: "Under 10%", "10_20": "10–20%", "20_25": "20–25%", "25_plus": "25%+", not_sure: "Not sure",
 };
 const CONTACT_LABELS = { email: "Email", text: "Text", call: "Phone call" };
 
