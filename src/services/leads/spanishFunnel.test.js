@@ -121,9 +121,18 @@ test("English lead: menu, keypad, hand off to Spanish Maya", () => {
   assert.strictEqual(es.voice.language, "es");
   assert.strictEqual(es.transcriber.provider, "deepgram");
   assert.match(es.firstMessage, /^Hola \{\{prospect_name\}\}, soy Maya, la asistente de inteligencia artificial de Vihara\. Le llamo por eighty-two oh six Loma Vista Place, la propiedad que vio\./);
-  assert.match(es.model.messages[0].content, /^IDIOMA: ESPAÑOL/);
+  assert.match(es.model.messages[0].content, /^SWITCHING BACK[\s\S]*handoff_to_english[\s\S]*IDIOMA: ESPAÑOL/);
   assert.strictEqual(es.keypadInputPlan, undefined);
-  assert.strictEqual(es.model.tools.some((t) => t.type === "handoff"), false);
+  // One way back to English, keeping the conversation, in the English voice and transcriber; no third switch.
+  const backTool = es.model.tools.find((t) => t.type === "handoff");
+  assert.strictEqual(backTool.function.name, "handoff_to_english");
+  assert.strictEqual(backTool.destinations[0].contextEngineeringPlan.type, "all");
+  const back = backTool.destinations[0].assistantOverrides;
+  assert.strictEqual(back.voice.language, "en");
+  assert.strictEqual(back.transcriber.model, "flux-general-en");
+  assert.strictEqual(back.firstMessage, "Sure, let's continue in English.");
+  assert.match(back.model.messages[0].content, /^LANGUAGE SWITCH[\s\S]*never "ocho dos cero seis"[\s\S]*LANGUAGE: ENGLISH/);
+  assert.strictEqual(back.model.tools.some((t) => t.type === "handoff"), false);
   assert.strictEqual(es.model.tools[0].messages[0].content, "Un momento, déjeme revisar qué tenemos.");
   assert.strictEqual(base.firstMessage.startsWith("Hi {{prospect_name}}"), true); // base untouched
 });
@@ -139,6 +148,13 @@ test("Spanish lead: starts in Spanish (voice, voicemail), 1 hands off to English
   assert.strictEqual(en.firstMessage, base.firstMessage);
   assert.strictEqual(en.voice.language, "en");
   assert.strictEqual(en.transcriber.model, "flux-general-en");
+  const back = en.model.tools.find((t) => t.type === "handoff").destinations[0].assistantOverrides;
+  assert.strictEqual(back.voice.language, "es");
+  assert.strictEqual(back.firstMessage, "Claro, sigamos en español.");
+});
+
+test("the menu says its numbers as words (the Spanish voice read 1 as uno)", () => {
+  assert.doesNotMatch(MENU_LINE, /\d/);
 });
 
 test("callLanguageOf: form language, switched by a handoff tool call only", () => {
@@ -154,6 +170,11 @@ test("callLanguageOf: form language, switched by a handoff tool call only", () =
   );
   assert.strictEqual(callLanguageOf({ call: { metadata: { languageMenu: true, language: "es" } }, messages: [] }), "es");
   assert.strictEqual(callLanguageOf({ call: { metadata: { languageMenu: false, language: "es" } } }), "es");
+  // Each handoff is an activation: the test call of 3 Dec (English lead, switched to Spanish) was logged "en".
+  const acts = (n) => ({ call: { metadata: { languageMenu: true, language: "en" } }, artifact: { messages: [], assistantActivations: Array(n).fill({}) } });
+  assert.strictEqual(callLanguageOf(acts(1)), "en");
+  assert.strictEqual(callLanguageOf(acts(2)), "es");
+  assert.strictEqual(callLanguageOf(acts(3)), "en");
 });
 
 test("callback in Spanish: Spanish Maya straight away, no menu", () => {

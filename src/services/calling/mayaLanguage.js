@@ -10,6 +10,9 @@
 //   assistant with a Spanish (or English) voice, transcriber, prompt and opening line. Choosing the language the
 //   call is already in, or no choice after about 5 seconds, carries on in it.
 //   Voicemail: no menu, Vapi leaves voicemailMessage, already in the lead's language.
+//   Switching back (test call, 3 Dec 2026: "Can we go back to English?" got English words in the Spanish voice and
+//   transcriber, the street still in Spanish): the switched-to Maya can hand back ONCE, keeping the conversation, to
+//   Maya in the first language with that language's voice, transcriber and prompt. No third switch.
 //
 // Spanish Maya keeps ONE prompt: the English script with a Spanish block on top that tells her to run the same
 // script in Spanish ("usted", AI disclosure, never a lender, never fees, the advisor is "un asesor de Vihara").
@@ -28,7 +31,8 @@ const ES_TRANSCRIBER = { provider: "deepgram", model: process.env.MAYA_ES_TRANSC
 const EN_TRANSCRIBER = { provider: "deepgram", model: process.env.MAYA_EN_TRANSCRIBER_MODEL || "flux-general-en", language: "en" };
 const NO_CHOICE_SECONDS = Number(process.env.MAYA_LANGUAGE_WAIT_SECONDS || 5);
 
-const MENU_LINE = "Hi, this is Maya from Vihara. For English, press 1. Para español, oprima 2.";
+// Numbers as words: the Spanish voice read "press 1" as "press uno" on Spanish leads' calls.
+const MENU_LINE = "Hi, this is Maya from Vihara. For English, press one. Para español, oprima dos.";
 
 const HANDOFF_NAME = { es: "handoff_to_spanish", en: "handoff_to_english" };
 const LANGUAGE_NAME = { es: "Spanish", en: "English" };
@@ -95,6 +99,7 @@ function menuBlock({ startLanguage, opener }) {
 - Your first line already asked: "${MENU_LINE}" Do not ask it again.
 - Keypad presses reach you as "User's Keypad Entry: <digits>".
 - ${otherKeys} → call the ${HANDOFF_NAME[other]} tool straight away. Don't say anything yourself first.
+- Only switch on a clear choice: the key, the language's name, or a whole sentence clearly in ${LANGUAGE_NAME[other]}. One unclear word, noise, or another language (Hindi, Chinese, …) is not a choice: carry on in ${LANGUAGE_NAME[startLanguage]}.
 - ${sameKeys}, or anything else (they say hello, ask who this is, or stay quiet) → carry on in ${LANGUAGE_NAME[startLanguage]}: start with your opening line, "${opener}", then follow the script.
 - Once the call is going, never bring the language choice up again.`;
 }
@@ -137,8 +142,26 @@ function overridesIn(base, language, lines, extraTop = "") {
   };
 }
 
-/** The handoff tool to Maya in `to` (no further handoff from there). */
-function handoffTool(assistantId, to, destinationOverrides) {
+// The switched-to Maya, if the caller asks for the first language again mid-call.
+function switchBackBlock(to) {
+  return `SWITCHING BACK (this overrides everything below)
+- If the caller asks to go back to ${LANGUAGE_NAME[to]} (they say "${to === "en" ? "English" : "español"}", press ${to === "en" ? "1" : "2"}, or keep talking in ${LANGUAGE_NAME[to]}), call the ${HANDOFF_NAME[to]} tool straight away. Don't say anything yourself first, and don't answer in ${LANGUAGE_NAME[to]} yourself.`;
+}
+
+// Maya back in the first language, mid-call: she keeps the conversation and carries on from where it was.
+function resumeBlock(language) {
+  return language === "es"
+    ? `CAMBIO DE IDIOMA (this overrides everything below)
+- The caller just asked to continue in Spanish. Everything said so far is above. Do not greet again and do not restart: pick up the script from where the call was, in Spanish only.
+- Say the address, prices and dates in Spanish words, even if they were said in English before.`
+    : `LANGUAGE SWITCH (this overrides everything below)
+- The caller just asked to continue in English. Everything said so far is above. Do not greet again and do not restart: pick up the script from where the call was, in English only.
+- Say the address, prices and dates in English, even if they were said in Spanish before (8206 is "eighty-two oh six", never "ocho dos cero seis").`;
+}
+const RESUME_LINE = { en: "Sure, let's continue in English.", es: "Claro, sigamos en español." };
+
+/** The handoff tool to Maya in `to`. keepContext: she keeps the conversation (a switch back mid-call). */
+function handoffTool(assistantId, to, destinationOverrides, { keepContext = false } = {}) {
   return {
     type: "handoff",
     function: { name: HANDOFF_NAME[to] },
@@ -147,8 +170,9 @@ function handoffTool(assistantId, to, destinationOverrides) {
         type: "assistant",
         assistantId,
         description: `The caller chose ${LANGUAGE_NAME[to]}: ${to === "es" ? 'pressed 2, or said "Spanish" / "español"' : 'pressed 1, or said "English"'}, or is answering in ${LANGUAGE_NAME[to]}.`,
-        // Maya in the new language starts fresh with her own prompt and opening line.
-        contextEngineeringPlan: { type: "none" },
+        // The first switch: Maya in the new language starts fresh with her own prompt and opening line (nothing has
+        // been said yet). A switch back keeps the conversation, so she carries on instead of starting over.
+        contextEngineeringPlan: { type: keepContext ? "all" : "none" },
         assistantOverrides: destinationOverrides,
       },
     ],
@@ -172,13 +196,22 @@ function withLanguageMenu(base, { assistantId, language, fullName, propertyShort
   const es = spanishLines({ propertyShort, isFollowUp });
   const lines = { en, es };
 
-  // The language they can switch to: its own opening line, no menu, no keypad, no hooks.
-  const target = overridesIn(base, other, lines[other]);
+  // Maya back in the first language (the end of the line: no further switch). Spanish sets its own voice and
+  // transcriber in overridesIn; English must say it explicitly, since the Maya it takes over from is Spanish.
+  const back = overridesIn(base, start, { ...lines[start], firstMessage: RESUME_LINE[start] }, resumeBlock(start));
+  if (start === "en") {
+    back.voice = voiceFor("en");
+    back.transcriber = EN_TRANSCRIBER;
+  }
+
+  // The language they can switch to: its own opening line, no menu, no keypad, no hooks; one way back.
+  const target = overridesIn(base, other, lines[other], switchBackBlock(start));
   if (other === "en") {
     // The first member is Spanish (its voice and transcriber are overridden), so say English back explicitly.
     target.voice = voiceFor("en");
     target.transcriber = EN_TRANSCRIBER;
   }
+  if (target.model) target.model = { ...target.model, tools: [...(target.model.tools || []), handoffTool(assistantId, start, back, { keepContext: true })] };
 
   // The first member: the menu line, then the lead's language.
   const name = firstNameOf(fullName);
@@ -223,7 +256,9 @@ function inLanguage(base, { language, propertyShort = "", isFollowUp = false, is
 }
 
 /**
- * The language a finished call ended in: the form language, switched by any handoff the model made.
+ * The language a finished call ended in: the form language, switched by each handoff the model made.
+ * Each handoff is a new assistant activation, so their count says how many times it switched. The messages after a
+ * first switch don't hold the tool call (the new Maya starts with no history), so they are only the fallback.
  * @param {object} message  Vapi end-of-call-report message
  * @returns {"en"|"es"|""}  "" when the call had no language menu
  */
@@ -231,6 +266,10 @@ function callLanguageOf(message = {}) {
   const meta = message.call?.metadata || {};
   if (!meta.languageMenu) return meta.language === "es" ? "es" : "";
   let lang = meta.language === "es" ? "es" : "en";
+  const activations = message.artifact?.assistantActivations || message.call?.artifact?.assistantActivations;
+  if (Array.isArray(activations) && activations.length > 1) {
+    return (activations.length - 1) % 2 === 1 ? (lang === "es" ? "en" : "es") : lang;
+  }
   const msgs = message.artifact?.messages || message.messages || [];
   for (const m of Array.isArray(msgs) ? msgs : []) {
     // Tool calls only: the system prompt names the handoff tools too.
