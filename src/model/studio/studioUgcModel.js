@@ -57,6 +57,8 @@ const ugcSchema = new mongoose.Schema(
     layers: { type: mongoose.Schema.Types.Mixed, default: null },
     // The music now and the library's tracks to choose from ({ track, volume, start, tracks }, item 5, 2026-12-03).
     music: { type: mongoose.Schema.Types.Mixed, default: null },
+    // Where the layers export is, for the progress bar ({ kind, step, of, label, startedAt, expectedSeconds }); null when none runs.
+    progress: { type: mongoose.Schema.Types.Mixed, default: null },
     scriptSeconds: { type: Number, default: null },
     price: { type: mongoose.Schema.Types.Mixed, default: null },
     // The photos a sent-back shot may be changed to ("Change this shot").

@@ -13,7 +13,7 @@ const EditorProfile = require("../../model/studio/editorProfileModel");
 const StudioUgc = require("../../model/studio/studioUgcModel");
 const StudioReady = require("../../model/studio/studioReadyModel");
 const { storage, cleanCut, uploadUrl, viewUrl, storedBytes } = require("../../services/studio/cutStorage");
-const { newRunId } = require("../../services/studio/runService");
+const { newRunId, cleanProgress } = require("../../services/studio/runService");
 const s = require("../../services/studio/ugcService");
 
 /** The name a step is recorded under: the editor's Studio name, else their account's. */
@@ -22,7 +22,7 @@ async function nameOf(user) {
   return profile?.name || user.name || user.email;
 }
 
-const FIELDS = ["ugcId", "name", "propertyId", "requestedByName", "buyer", "kind", "idea", "seconds", "outfit", "button", "state", "script", "problems", "edits", "scriptApproved", "storyboardApproved", "engines", "parts", "failed", "rooms", "cut", "layers", "music", "decision", "scriptSeconds", "price", "photoChoices", "unchecked", "usablePhotos", "priceChange", "spent", "error", "notice", "notes", "updatedAt", "createdAt"];
+const FIELDS = ["ugcId", "name", "propertyId", "requestedByName", "buyer", "kind", "idea", "seconds", "outfit", "button", "state", "script", "problems", "edits", "scriptApproved", "storyboardApproved", "engines", "parts", "failed", "rooms", "cut", "layers", "progress", "music", "decision", "scriptSeconds", "price", "photoChoices", "unchecked", "usablePhotos", "priceChange", "spent", "error", "notice", "notes", "updatedAt", "createdAt"];
 
 const ugcView = async (u) => {
   const urls = Object.fromEntries(await Promise.all(Object.entries(u.media ?? {}).map(async ([slot, m]) => [slot, await viewUrl(m.key)])));
@@ -120,6 +120,9 @@ const pollUgc = catchAsyncError(async (req, res, next) => {
     for (const k of ["script", "engines", "price", "cut", "layers", "music", "decision"]) if (k in rest) u.markModified(k);
     await u.save();
   }
+  // Where a long step is, for the Studio's progress bar (item 4, as a property video's): set or cleared, never a change of state.
+  const progress = Array.isArray(req.body?.progress) ? req.body.progress.map((p) => ({ runId: p?.ugcId, progress: p?.progress })) : [];
+  for (const p of cleanProgress(progress)) await StudioUgc.updateOne({ ugcId: p.runId }, { $set: { progress: p.progress } });
   const open = await StudioUgc.find({ commands: { $elemMatch: { doneAt: null } } }).lean();
   const commands = open.flatMap((u) => u.commands.filter((x) => !x.doneAt).map((x) => ({ id: String(x._id), ugcId: u.ugcId, propertyId: u.propertyId, type: x.type, ...(x.data ? { data: x.data } : {}), byName: x.byName })));
   res.status(200).json({ success: true, commands });
