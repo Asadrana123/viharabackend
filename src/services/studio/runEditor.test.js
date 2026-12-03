@@ -73,6 +73,14 @@ test("voiceover lines change at the plan, only where the editor changed them", (
   assert.throws(() => voCommand(r, { lines: { close: "See the deal" } }), /at least one/);
 });
 
+test("lines longer than their cards wait for the editor's Yes or No (Preetham, 2026-12-03)", () => {
+  const waiting = { lines: { hook: "A much longer line" }, beats: [{ id: "hook", from: 3, to: 5.2 }], by: "Preetham", at: "2026-12-03T10:00:00.000Z" };
+  const r = run({ state: "gate-a", story: [{ id: "hook", vo: "Old line" }], linesCheck: waiting });
+  assert.deepEqual(voCommand(r, { answer: "extend" }).command, { type: "vo", data: { lines: waiting.lines, answer: "extend" } });
+  assert.deepEqual(voCommand(r, { answer: "keep" }).command.data.answer, "keep");
+  assert.throws(() => voCommand(run({ state: "gate-a", story: [] }), { answer: "extend" }), /no lines waiting/);
+});
+
 test("an earlier property clip is one the shot offers, at $0, even at the limit", () => {
   const key = "cb00eac847a1e5173510bbe8";
   const frames = [{ ref: "b2/s1", options: [{ id: "dolly-in", usd: 0.38 }], reuse: { current: null, options: [{ key, from: "LH960-V05" }] } }];

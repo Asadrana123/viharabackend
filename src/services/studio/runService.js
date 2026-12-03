@@ -160,8 +160,10 @@ function cleanUpdate(u) {
       clipProvider: cleanClipProvider(u?.clipProvider),
       // The area line (D-090): the lines that pass today, best first, and the one the video uses.
       area: cleanArea(u?.area),
+      // Lines the editor saved that are longer than their cards, waiting for Yes or No (Preetham, 2026-12-03).
+      linesCheck: cleanLinesCheck(u?.linesCheck),
       framesPrice: Number(u?.framesPrice) || 0,
-      clips: Array.isArray(u?.clips) ? u.clips.slice(0, 100).map((c) => ({ ref: clip(c?.ref, 120), state: clip(c?.state, 30), note: c?.note ? clip(c.note, 500) : null, slot: clip(c?.slot, 90), reused: c?.reused === true })) : [],
+      clips: Array.isArray(u?.clips) ? u.clips.slice(0, 100).map((c) => ({ ref: clip(c?.ref, 120), state: clip(c?.state, 30), note: c?.note ? clip(c.note, 500) : null, slot: clip(c?.slot, 90), reused: c?.reused === true, usd: Math.max(0, Number(c?.usd) || 0) })) : [],
       cut: u?.cut ? { name: clip(u.cut.name, 120), state: clip(u.cut.state, 30), seconds: Number(u.cut.seconds) || 0 } : null,
       // What the video has cost so far, item by item, and by tool.
       costs: cleanCosts(u?.costs),
@@ -419,9 +421,22 @@ function hookCommand(run, body) {
   return { command: { type: "hook", data: { hook } }, state: "package" };
 }
 
+/** Lines waiting for the editor's Yes or No, as the Creative OS reports them, or null. */
+function cleanLinesCheck(c) {
+  if (!c || typeof c !== "object" || !Array.isArray(c.beats) || !c.beats.length) return null;
+  const lines = c.lines && typeof c.lines === "object" ? Object.fromEntries(Object.entries(c.lines).slice(0, 20).map(([id, v]) => [clip(id, 40), clip(v, 800)])) : {};
+  return { lines, beats: c.beats.slice(0, 20).map((b) => ({ id: clip(b?.id, 40), from: Number(b?.from) || 0, to: Number(b?.to) || 0 })), by: clip(c.by, 80), at: clip(c.at, 40) };
+}
+
 /** The editor's own voiceover lines at the plan (D-047). Figures stay in {curly braces}. */
 function voCommand(run, body) {
   if (run.state !== "gate-a") throw new Error("This video is not waiting for its plan to be approved now, so its lines can no longer change here.");
+  // The editor's answer to lines longer than their cards (Preetham, 2026-12-03): Yes makes the cards longer, No keeps
+  // the Studio's lines.
+  if (body?.answer === "extend" || body?.answer === "keep") {
+    if (!run.linesCheck) throw new Error("There are no lines waiting for your answer any more. Click Refresh from server.");
+    return { command: { type: "vo", data: { lines: run.linesCheck.lines, answer: body.answer } }, state: "updating" };
+  }
   const lines = body?.lines && typeof body.lines === "object" ? body.lines : {};
   const story = run.story ?? [];
   const changed = Object.fromEntries(
@@ -637,9 +652,13 @@ function musicCommand(run, body) {
   if (track && !(run.music?.tracks ?? []).some((t) => t.id === track)) throw new Error(`"${track}" is not a track in the music library. Click Refresh from server and choose again.`);
   const volume = track ? Number(body?.volume ?? 0.16) : null;
   if (track && (!Number.isFinite(volume) || volume < 0.02 || volume > 0.5)) throw new Error("The music's volume is between 2% and 50% of the voice.");
-  if (track === (run.music?.track ?? null) && (!track || Math.abs(volume - (run.music?.volume ?? 0)) < 0.005)) throw new Error("That is the music the video has now.");
+  // Where in the track the music starts (Preetham, 2026-12-03, item 5: trim); at least 3 s of the track is left.
+  const start = track ? Math.round(Math.max(0, Number(body?.start ?? 0) || 0) * 10) / 10 : 0;
+  const length = (run.music?.tracks ?? []).find((t) => t.id === track)?.seconds ?? 0;
+  if (track && start > 0 && length > 0 && start > length - 3) throw new Error(`This track is ${Math.round(length)} s long: start the music before ${Math.max(0, Math.floor(length - 3))} s.`);
+  if (track === (run.music?.track ?? null) && (!track || (Math.abs(volume - (run.music?.volume ?? 0)) < 0.005 && Math.abs(start - (run.music?.start ?? 0)) < 0.05))) throw new Error("That is the music the video has now.");
   const built = ["cut", "revision", "ready-to-build"].includes(run.state);
-  return { command: { type: "music", data: { track, ...(track ? { volume: Math.round(volume * 100) / 100 } : {}) } }, state: built ? "building" : "updating" };
+  return { command: { type: "music", data: { track, ...(track ? { volume: Math.round(volume * 100) / 100, ...(start > 0 ? { start } : {}) } : {}) } }, state: built ? "building" : "updating" };
 }
 
 const TRACK_TYPES = { "audio/mpeg": ".mp3", "audio/mp3": ".mp3", "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/wave": ".wav", "audio/mp4": ".m4a", "audio/x-m4a": ".m4a", "audio/aac": ".aac", "audio/ogg": ".ogg" };
@@ -685,6 +704,8 @@ function cleanMusic(m) {
   return {
     track: m.track ? clip(m.track, 80) : null,
     volume: m.volume == null ? null : Number(m.volume) || 0,
+    // Where in the track the music starts (item 5, 2026-12-03); 0 is the track's start.
+    start: Math.max(0, Number(m.start) || 0),
     tracks: Array.isArray(m.tracks) ? m.tracks.slice(0, 100).map((t) => ({ id: clip(t?.id, 80), title: clip(t?.title, 120), moods: Array.isArray(t?.moods) ? t.moods.slice(0, 10).map((x) => clip(x, 30)) : [], seconds: Number(t?.seconds) || 0, cleared: Boolean(t?.cleared), slot: clip(t?.slot, 90) })) : [],
   };
 }
@@ -772,6 +793,18 @@ function clipCommand(run, body) {
     return { command: { type: "clip", choice: ref, decision: "undo" }, state: run.state, ...(board ? { frames: updated } : { clips: updated }) };
   }
   if (target.state !== "pending") throw new Error(`This ${board ? "frame" : "clip"} is already ${target.state}.`);
+  if (decision === "change") {
+    // Preetham, 2026-12-03 (his change requests, item 3): a clip's change is taken on submit and the clip is made
+    // again straight away, at the price on the button; no "rejected" state and no second click.
+    if (board) throw new Error("A storyboard picture is changed with Send back, then Draw again.");
+    const words = String(body?.words ?? "").trim();
+    if (!words) throw new Error("Say what to change in this clip, for example \"slower dolly in, camera lower\".");
+    if (words.length > 600) throw new Error("Keep the change under 600 characters: say the one or two things to change.");
+    const price = (Number(target.usd) || 0) + (run.remakePrice ?? 0);
+    if ((run.spent ?? 0) + price > VIDEO_LIMIT_USD) throw new Error(`This is over the $${VIDEO_LIMIT_USD} limit for a video. An admin decides what happens next.`);
+    const updated = list.map((c) => (c.ref === ref ? { ...c, state: "changing", note: words } : c));
+    return { command: { type: "clip", choice: ref, decision: "change", words }, state: "generating", clips: updated };
+  }
   if (decision !== "approve" && decision !== "reject") throw new Error("Approve or reject.");
   const words = String(body?.words ?? "").trim();
   if (decision === "reject" && !words) throw new Error(`Say what is wrong with this ${board ? "frame" : "clip"}.`);
@@ -999,4 +1032,22 @@ function cleanSlot(slot) {
   return s;
 }
 
-module.exports = { cleanArea, areaCommand, AREA_STATES, cleanReuse, CTA_KINDS, cleanFinish, finishData, finishCommand, stagingMakeCommand, stagingDecideCommand, STORY_STYLES, OLLIE_PLACES, cleanStory, providerCommand, cleanClipProvider, priceCommand, BUYER_TYPES, AWARENESS_STAGES, cleanBuyer, photosCommand, PHOTO_CHOICES, undoCommand, UNDO_STATES, cleanTrack, trackRightsCommand, musicCommand, cleanMusic, mayaCommand, timelineCommand, cleanMaya, cleanTimeline, chatMessage, cleanChats, CHAT_TYPES, layersCommand, reopenCommand, REOPEN_FROM, soundCommand, CUT_LAYERS, viewCommand, retryCommand, cleanCraft, cleanStart, craftData, ideaCommand, craftCommand, hookCommand, voCommand, shotCommand, cleanImage, VIDEO_LIMIT_USD, CLAUDE_MODELS, cleanModel, generateCommand, framesCommand, remakeCommand, clipCommand, buildCommand, cutCommand, cleanSlot, newRunId, cleanUpdate, cleanUpdates, cleanReady, actProblem, pickCommand, gateCommand };
+/**
+ * Where a long step is, as the Creative OS sends it (Preetham, 2026-12-03: the layers take about 5 minutes, so the
+ * editor sees the step and the time left): { runId, progress } with progress null to clear it. Anything else is dropped.
+ */
+function cleanProgress(list) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, 50).flatMap((p) => {
+    const runId = clip(p?.runId, 40);
+    if (!runId) return [];
+    const x = p.progress;
+    if (x === null) return [{ runId, progress: null }];
+    if (!x || typeof x !== "object" || x.kind !== "layers") return [];
+    const of = Math.max(1, Math.min(10, Number(x.of) || 1));
+    const at = new Date(x.startedAt);
+    return [{ runId, progress: { kind: "layers", step: Math.max(1, Math.min(of, Number(x.step) || 1)), of, label: clip(x.label, 80), startedAt: Number.isNaN(at.getTime()) ? null : at.toISOString(), expectedSeconds: Math.max(0, Math.min(3600, Number(x.expectedSeconds) || 0)) } }];
+  });
+}
+
+module.exports = { cleanProgress, cleanArea, areaCommand, AREA_STATES, cleanReuse, CTA_KINDS, cleanFinish, finishData, finishCommand, stagingMakeCommand, stagingDecideCommand, STORY_STYLES, OLLIE_PLACES, cleanStory, providerCommand, cleanClipProvider, priceCommand, BUYER_TYPES, AWARENESS_STAGES, cleanBuyer, photosCommand, PHOTO_CHOICES, undoCommand, UNDO_STATES, cleanTrack, trackRightsCommand, musicCommand, cleanMusic, mayaCommand, timelineCommand, cleanMaya, cleanTimeline, chatMessage, cleanChats, CHAT_TYPES, layersCommand, reopenCommand, REOPEN_FROM, soundCommand, CUT_LAYERS, viewCommand, retryCommand, cleanCraft, cleanStart, craftData, ideaCommand, craftCommand, hookCommand, voCommand, shotCommand, cleanImage, VIDEO_LIMIT_USD, CLAUDE_MODELS, cleanModel, generateCommand, framesCommand, remakeCommand, clipCommand, buildCommand, cutCommand, cleanSlot, newRunId, cleanUpdate, cleanUpdates, cleanReady, actProblem, pickCommand, gateCommand };

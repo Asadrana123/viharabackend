@@ -75,12 +75,19 @@ test("music is a track from the library at a volume, or none, once the plan is a
   assert.throws(() => musicCommand(run({ state: "cut", music }), { track: null }), /music the video has now/);
   assert.throws(() => musicCommand(run({ state: "gate-a", music }), { track: "placeholder-pad" }), /once the plan is approved/);
   assert.throws(() => musicCommand(run({ state: "done", music }), { track: "placeholder-pad" }), /once the plan is approved/);
+  // Trim (Preetham, 2026-12-03, item 5): where in the track it starts, with at least 3 s left; a new start alone is a change.
+  assert.deepEqual(musicCommand(run({ state: "cut", music }), { track: "placeholder-pad", volume: 0.2, start: 12.34 }).command.data, { track: "placeholder-pad", volume: 0.2, start: 12.3 });
+  assert.throws(() => musicCommand(run({ state: "cut", music }), { track: "placeholder-pad", start: 58 }), /start the music before 57 s/);
+  const chosen = { ...music, track: "placeholder-pad", volume: 0.16, start: 0 };
+  assert.equal(musicCommand(run({ state: "cut", music: chosen }), { track: "placeholder-pad", volume: 0.16, start: 20 }).command.data.start, 20);
+  assert.throws(() => musicCommand(run({ state: "cut", music: { ...chosen, start: 20 } }), { track: "placeholder-pad", volume: 0.16, start: 20 }), /music the video has now/);
 });
 
 test("a music track is sent to the Studio to listen to before choosing", () => {
   assert.equal(cleanSlot("music-placeholder-pad"), "music-placeholder-pad");
   assert.equal(cleanCut("AT1-V01/music-placeholder-pad", { sha256: "a".repeat(64), name: "music-placeholder-pad.mp3", bytes: 1000 }).key, `cuts/AT1-V01/music-placeholder-pad/${"a".repeat(64)}.mp3`);
-  assert.deepEqual(cleanUpdate({ runId: "1793500000.000001", state: "cut", music }).fields.music, music);
+  assert.deepEqual(cleanUpdate({ runId: "1793500000.000001", state: "cut", music }).fields.music, { ...music, start: 0 });
+  assert.equal(cleanUpdate({ runId: "1793500000.000001", state: "cut", music: { ...music, start: 12.5 } }).fields.music.start, 12.5);
 });
 
 test("Claude's chat answer keeps a change the Studio can make, and drops anything else", () => {
@@ -160,4 +167,26 @@ test("undo takes back the last change, and a clip's decision can be taken back (
   assert.equal(step.command.decision, "undo");
   assert.deepEqual(step.frames, [{ ref: "hook/still", state: "pending", note: null }]);
   assert.throws(() => clipCommand(run({ state: "storyboard", frames: [{ ref: "hook/still", state: "pending" }] }), { ref: "hook/still", decision: "undo" }), /no decision to take back/);
+});
+
+test("the layers' progress is kept clean, and null clears it (Preetham, 2026-12-03)", () => {
+  const { cleanProgress } = require("./runService");
+  const p = { kind: "layers", step: 2, of: 4, label: "Drawing the video without text", startedAt: "2026-12-03T10:00:00.000Z", expectedSeconds: 271 };
+  assert.deepEqual(cleanProgress([{ runId: "1793500000.000001", progress: p }]), [{ runId: "1793500000.000001", progress: p }]);
+  assert.deepEqual(cleanProgress([{ runId: "1793500000.000001", progress: null }]), [{ runId: "1793500000.000001", progress: null }]);
+  assert.deepEqual(cleanProgress([{ runId: "x", progress: { kind: "other" } }, { progress: p }, "junk"]), []);
+  assert.deepEqual(cleanProgress(undefined), []);
+  assert.equal(cleanProgress([{ runId: "x", progress: { ...p, step: 9, expectedSeconds: 99999, startedAt: "bad" } }])[0].progress.step, 4);
+});
+
+test("a clip's change is taken on submit and made again in one step (Preetham, 2026-12-03)", () => {
+  const { clipCommand } = require("./runService");
+  const clips = [{ ref: "two/s1", state: "pending", note: null, usd: 0.38 }];
+  const step = clipCommand(run({ state: "clips", clips, spent: 5 }), { ref: "two/s1", decision: "change", words: "slower dolly in, camera lower" });
+  assert.deepEqual(step.command, { type: "clip", choice: "two/s1", decision: "change", words: "slower dolly in, camera lower" });
+  assert.equal(step.state, "generating");
+  assert.equal(step.clips[0].state, "changing");
+  assert.throws(() => clipCommand(run({ state: "clips", clips }), { ref: "two/s1", decision: "change", words: " " }), /what to change/);
+  assert.throws(() => clipCommand(run({ state: "clips", clips, spent: 14.9 }), { ref: "two/s1", decision: "change", words: "lower" }), /limit/);
+  assert.throws(() => clipCommand(run({ state: "storyboard", frames: [{ ref: "hook/still", state: "pending" }] }), { ref: "hook/still", decision: "change", words: "x" }), /Draw again/);
 });

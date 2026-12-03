@@ -112,6 +112,24 @@ test("layers for Premiere come from a cut that exists, one request at a time", (
   assert.deepEqual(s.cleanUgcUpdate({ ugcId: "1795000000.000001", state: "review", layers: { bytes: 3, files: 9, cutAt: "t1", by: "Adarsh", file: "/srv/x.zip" } }).fields.layers, { bytes: 3, files: 9, cutAt: "t1", by: "Adarsh" });
 });
 
+// Preetham, 2026-12-03 (item 5): music for UGC videos too, with a start point, as a Studio video's D-051.
+test("music is a library track at a volume and start point, or none, until the video is decided", () => {
+  const tracks = [{ id: "placeholder-pad", title: "Pad", moods: ["warm"], seconds: 60, cleared: false, slot: "music-placeholder-pad" }];
+  const r = (over = {}) => ugc({ state: "review", cut: { seconds: 18 }, music: { track: null, volume: null, start: 0, tracks }, ...over });
+  assert.deepEqual(s.musicCommand(r(), { track: "placeholder-pad", volume: 0.2, start: 12.34 }), { command: { type: "music", data: { track: "placeholder-pad", volume: 0.2, start: 12.3 } }, state: "review" });
+  assert.deepEqual(s.musicCommand(r({ state: "script" }), { track: "placeholder-pad" }).command.data, { track: "placeholder-pad", volume: 0.16, start: 0 });
+  assert.deepEqual(s.musicCommand(r({ music: { track: "placeholder-pad", volume: 0.16, start: 0, tracks } }), { track: null }).command.data, { track: null });
+  assert.throws(() => s.musicCommand(r(), { track: "hit-song" }), /not a track/);
+  assert.throws(() => s.musicCommand(r(), { track: "placeholder-pad", volume: 0.9 }), /volume/);
+  assert.throws(() => s.musicCommand(r(), { track: "placeholder-pad", start: 58 }), /start the music before 57 s/);
+  assert.throws(() => s.musicCommand(r(), { track: null }), /music the video has now/);
+  assert.throws(() => s.musicCommand(r({ state: "writing" }), { track: "placeholder-pad" }), /writing the script/);
+  assert.throws(() => s.musicCommand(r({ decision: { state: "approved" } }), { track: "placeholder-pad" }), /already approved/);
+  assert.throws(() => s.musicCommand(r({ commands: [{ type: "music", doneAt: null }] }), { track: "placeholder-pad" }), /music is being put in/);
+  assert.equal(s.cleanUgcSlot("music-placeholder-pad"), "music-placeholder-pad");
+  assert.deepEqual(s.cleanUgcUpdate({ ugcId: "1795000000.000001", state: "review", music: { track: "placeholder-pad", volume: 0.2, start: 12, tracks: [{ ...tracks[0], file: "/srv/pad.mp3" }] } }).fields.music, { track: "placeholder-pad", volume: 0.2, start: 12, tracks });
+});
+
 test("the cut is approved, sent back with words, or rejected; a final decision stays", () => {
   const r = (over = {}) => ugc({ state: "review", cut: { seconds: 19.8 }, ...over });
   assert.deepEqual(s.cutCommand(r(), { decision: "approve" }).command, { type: "cut", data: { decision: "approve" } });

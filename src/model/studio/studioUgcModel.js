@@ -12,7 +12,7 @@ const commandSchema = new mongoose.Schema(
   {
     type: {
       type: String,
-      enum: ["open", "view", "retry", "lines", "approve-script", "picture", "furnish", "rooms", "approve-storyboard", "engine", "make", "clip", "remake", "shot", "build", "layers", "cut", "photos", "price"],
+      enum: ["open", "view", "retry", "lines", "approve-script", "picture", "furnish", "rooms", "approve-storyboard", "engine", "make", "clip", "remake", "shot", "build", "layers", "music", "cut", "photos", "price"],
       required: true,
     },
     data: { type: mongoose.Schema.Types.Mixed, default: undefined },
@@ -55,6 +55,10 @@ const ugcSchema = new mongoose.Schema(
     decision: { type: mongoose.Schema.Types.Mixed, default: null },
     // The cut in layers for Premiere ({ bytes, files, cutAt, by }), only while it belongs to the cut shown.
     layers: { type: mongoose.Schema.Types.Mixed, default: null },
+    // The music now and the library's tracks to choose from ({ track, volume, start, tracks }, item 5, 2026-12-03).
+    music: { type: mongoose.Schema.Types.Mixed, default: null },
+    // Where the layers export is, for the progress bar ({ kind, step, of, label, startedAt, expectedSeconds }); null when none runs.
+    progress: { type: mongoose.Schema.Types.Mixed, default: null },
     scriptSeconds: { type: Number, default: null },
     price: { type: mongoose.Schema.Types.Mixed, default: null },
     // The photos a sent-back shot may be changed to ("Change this shot").
