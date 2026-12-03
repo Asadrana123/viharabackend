@@ -620,7 +620,7 @@ exports.sendAuctionClosedSellerReport = async (auctionId, roundId = null) => {
 
     // Resolve every assigned seller's email from the product's sellerIds array.
     const product = await Product.findById(auctionId)
-      .select("sellerIds productName street city county state zipCode yearBuilt slug")
+      .select("sellerIds productName street city county state zipCode yearBuilt slug financing")
       .lean();
     const sellerIds = (product && product.sellerIds) || [];
     if (!sellerIds.length) {

@@ -21,7 +21,7 @@ const TYPE = {
 // productModel.assetType → the photo tag ("Bank-owned · Online sale").
 const SALE_TYPE = { "Reo Bank Owned": "Bank-owned", "Foreclosure Homes": "Foreclosure", "Short Sale": "Short sale" };
 // The lead's down payment (buyBox DOWN_PAYMENT values) → the sheet's keys.
-const DOWN = { "Under 10%": "under_10", "10-20%": "10_20", "20-30%": "20_30", "30% or more": "30_plus" };
+const DOWN = { "10%": "10", "20%": "20", "More than 20%": "20_plus", "Under 10%": "under_10", "10-20%": "10_20", "20-30%": "20_30", "30% or more": "30_plus" };
 
 function splitName(fullName) {
   const parts = String(fullName || "").trim().split(/\s+/).filter(Boolean);

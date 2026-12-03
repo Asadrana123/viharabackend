@@ -140,9 +140,8 @@ const loadApprovedFaq = () => {
   }
 };
 
-// The FAQ's "no mortgage / usually no financing" answers are out of date —
-// financing is available now. Left out of calls; the call's own deal facts say
-// what financing applies.
+// The FAQ's mortgage answers are out of date: cash only or financing is set per
+// home (Manage Listings → Financing). Left out of calls; the home's own facts say.
 const OUTDATED_FAQ_QUESTIONS = new Set([
   "Can I use a mortgage?",
   "Can I use financing to purchase the property?",
@@ -157,7 +156,7 @@ const PLATFORM_KNOWLEDGE = `WHAT YOU KNOW ABOUT THE VIHARA PLATFORM (use this to
 - Vihara (vihara.ai) is a website and app where people find and bid on bank-owned and distressed houses online, often below market price.
 - Below are the official answers to common questions about the site — accounts, signing up, registering to bid, how auctions work, and paying for a property. When the caller asks about any of these, answer from here, in your own simple words (see the explain-it-simply rule). Never read it out word for word or as a list.
 - If the facts for THIS call (the property or deal details above) say something different, the facts for this call win.
-- Financing: never tell a caller they can't use a mortgage or a loan. If this call's facts say how financing works, use that; otherwise say financing depends on the property and the team will walk them through their options.
+- Financing: it is set home by home. Only bring it up for a home whose facts (in this call, or in a home search) say it takes financing, and then name the loan types only, never a lender. If a home's facts say cash only, it is cash only. If they ask and you have no such fact, say it depends on the home and the team can confirm it.
 - If the answer is not here and not in this call's facts, do NOT guess. Say you'll have the team get back to them, and offer to book a call (scheduleCallback).
 ${faqLines ? `\n${faqLines}` : ""}`;
 

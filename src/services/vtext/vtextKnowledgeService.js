@@ -13,6 +13,7 @@
 //
 // Only reads. The shared rag/ files are used as they are; Vtext-specific
 // behaviour (several properties, a time limit, a longer text budget) lives here.
+const { paymentFact } = require("../../config/financing");
 const PropertyLead = require("../../model/leads/propertyLeadModel");
 const NorCalLead = require("../../model/leads/norCalLeadModel");
 const Product = require("../../model/property/productModel");
@@ -22,7 +23,7 @@ const { PRODUCT_TEMPLATE_FIELDS, resolvePropertyVariables } = require("./vtextTe
 // A few more everyday facts about the lead's own home, read straight from Mongo so they are answered even when the
 // knowledge search is slow or down (is it occupied? online? taxes?). All public listing fields (rag/propertyChunker.js
 // ALLOWED_FIELDS). Kept apart from the Send-tab template variables, which these are not.
-const EXTRA_FIELDS = "onlineOrInPerson occupancyStatus squareFootage yearBuilt monthlyHOADues investmentData.taxData.annualPropertyTax";
+const EXTRA_FIELDS = "onlineOrInPerson occupancyStatus squareFootage yearBuilt monthlyHOADues investmentData.taxData.annualPropertyTax financing";
 const PROPERTY_FIELDS = `${PRODUCT_TEMPLATE_FIELDS} ${EXTRA_FIELDS}`;
 const usd = (n) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? `$${Math.round(n).toLocaleString("en-US")}` : "");
 
@@ -30,6 +31,7 @@ const usd = (n) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? `$${M
 function propertyFacts(product = {}) {
   const extra = {
     "Auction type": product.onlineOrInPerson ? `${product.onlineOrInPerson} auction` : "",
+    "How buyers can pay": paymentFact(product),
     Occupancy: product.occupancyStatus || "",
     "Square feet": typeof product.squareFootage === "number" && product.squareFootage > 0 ? Math.round(product.squareFootage).toLocaleString("en-US") : "",
     "Year built": product.yearBuilt ? String(product.yearBuilt) : "",

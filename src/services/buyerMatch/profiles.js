@@ -131,6 +131,7 @@ function toPropertyProfile(p) {
     auctionStartDate: p.auctionStartDate || null,
     auctionEndDate: p.auctionEndDate || null,
     status: p.status,
+    hasFinancing: p.financing?.enabled === true,
     sellerIds: (p.sellerIds || []).map(String),
     bankId: p.bankId ? String(p.bankId) : null,
   };
@@ -146,7 +147,7 @@ async function loadPropertyProfiles() {
   })
     .select(
       "productName slug street city county state zipCode beds baths squareFootage propertyType assetType " +
-        "occupancyStatus reservePrice startBid currentBid auctionStartDate auctionEndDate status image otherImages sellerIds bankId " +
+        "occupancyStatus reservePrice startBid currentBid auctionStartDate auctionEndDate status image otherImages sellerIds bankId financing " +
         "investmentData.valuation.ViharaValue investmentData.rental.estimatedAnnualRent investmentData.rental.estimatedMonthlyRent"
     )
     .lean();
@@ -208,6 +209,8 @@ const SOURCES = [
     // "Request a property": only the requested type with at least bedsMin beds (scoring.js hard filter).
     adapt: (l) => ({
       ...adaptBuyBox(l.buyBox),
+      // /find and /request only: those ask cash or financing by area (scoring.js hard filter).
+      financingOnly: ["finder", "request"].includes(l.attribution?.variant) && l.buyBox?.financing === "financing",
       ...(l.request && l.request.requestedAt
         ? { request: { types: l.request.types || [], bedsMin: l.request.bedsMin || null }, minBeds: l.request.bedsMin || null }
         : {}),
@@ -277,6 +280,7 @@ const SOURCES = [
         budgetText: quote ? `Quoted $${Math.round(quote).toLocaleString("en-US")}` : "",
         buyerTypeText: l.buyerType,
         registeredSlugs: [ctx.findProperty(l.propertySlug)?.slug || l.propertySlug],
+        financingOnly: String(l.source || "").startsWith("finder-") && l.needsFinancing === "yes",
       };
     },
   },
@@ -333,6 +337,7 @@ function buildLead(source, l, ctx) {
     timingText: specific.timingText || "",
     registeredSlugs: specific.registeredSlugs || [],
     request: specific.request || null,
+    financingOnly: specific.financingOnly === true,
 
     engagement: {
       connected: l.callStatus === "connected",

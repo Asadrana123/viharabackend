@@ -11,6 +11,7 @@
 // AI reply that might be sent with no human review (vtextSettingsModel's
 // aiAutoReplyEnabled) must never fall back to a generic canned message;
 // "no draft, a human replies manually" is the only safe failure mode.
+const { paymentFact } = require("../../config/financing");
 const { GoogleGenerativeAI } = require("@google/generative-ai");
 const { recordGemini } = require("../usage/spendRecorder");
 const { resolvePropertyVariables, TEMPLATE_VARIABLES } = require("./vtextTemplateService");
@@ -62,11 +63,11 @@ async function buildPropertyContext(contact, toorak = null) {
     if (!slug) return null;
 
     const product = await Product.findOne({ slug })
-      .select("productName street city state zipCode beds baths assetType propertyType startBid slug investmentData.valuation investmentData.rental")
+      .select("productName street city state zipCode beds baths assetType propertyType startBid slug investmentData.valuation investmentData.rental financing")
       .lean();
     if (!product) return null;
 
-    return resolvePropertyVariables(product);
+    return { ...resolvePropertyVariables(product), "How buyers can pay": paymentFact(product) };
   } catch (err) {
     console.error("[vtext ai-reply] buildPropertyContext failed:", err.message);
     return null;
@@ -181,6 +182,7 @@ ${askedTime
     : `- When you hand it over, ask once when suits them: "Good question, I'll have someone from our team reach out about that. What's a good time to call or text you?"`}
 - When they give a time for us to call or text them ("after 5", "tomorrow morning", "anytime"), confirm it in a few words ("Got it, after 5 works. I'll let the team know.") and set needsHuman true.
 - "How do I register?", "How do I sign up?", "How does it work, step by step?": one short line pointing them to our FAQ page, ${FAQ_URL}, for example "It only takes a few minutes, the steps are on our FAQ page: ${FAQ_URL}". Don't list the steps in the text.
+- Financing is set home by home. Only bring it up, or ask "Paying cash or planning to finance?", for a home whose facts say it takes financing, and then name the loan type only, never a lender. If its facts say cash only, say it's cash only when they ask about a loan. With no such fact, say it depends on the home and the team can confirm it.
 - Common worries get a short honest answer, not a hand-off (use only what is written here and in the facts):
   "What's the catch?", "Why so cheap?", "Is this a scam?", "Is this legit?": these are bank-owned homes sold at auction, that's why prices start low, and everything is on the public listing they can look at. Offer the link.
   "I've never bought at auction", "How does this work?": no worries, it's simpler than it sounds; they register on the home's page and bid online while the auction is open. End with "Does that make sense?". If they then say no or still sound lost, offer someone from the team to walk them through it.

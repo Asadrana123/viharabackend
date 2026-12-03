@@ -18,6 +18,7 @@
 // the same rule as the knowledge base (rag/propertyChunker.js).
 //
 // Nothing here throws: a database or Gemini problem gives "no search" and the reply says it will check.
+const { paymentFact } = require("../../config/financing");
 const Product = require("../../model/property/productModel");
 const { listingPageUrl } = require("../../config/siteUrls");
 const { resolvePropertyTimezone } = require("../../utils/resolveTimezone");
@@ -31,7 +32,7 @@ const HISTORY_FOR_EXTRACT = 4;
 
 // Everything a home's line shows. The search itself filters on a few of these.
 const FIELDS =
-  "productName slug street city county state zipCode beds baths propertyType assetType squareFootage yearBuilt occupancyStatus startBid auctionStartDate auctionEndDate investmentData.valuation.ViharaValue investmentData.rental.estimatedMonthlyRent";
+  "productName slug street city county state zipCode beds baths propertyType assetType squareFootage yearBuilt occupancyStatus startBid auctionStartDate auctionEndDate investmentData.valuation.ViharaValue investmentData.rental.estimatedMonthlyRent financing";
 const INDEX_FIELDS = "slug street city county state propertyType";
 
 const isEnabled = () => process.env.VTEXT_RAG_CATALOG !== "false"; // on with the knowledge lookup unless switched off on its own
@@ -72,6 +73,7 @@ function toListing(p) {
   if (money(estimate)) parts.push(`market estimate ${money(estimate)}`);
   const rent = p.investmentData?.rental?.estimatedMonthlyRent;
   if (money(rent)) parts.push(`rent estimate ${money(rent)} a month`);
+  parts.push(paymentFact(p).toLowerCase());
   const opens = formatAuctionDate(p.auctionStartDate, tz);
   const closes = formatAuctionDate(p.auctionEndDate, tz);
   const hours = formatAuctionTime(p.auctionStartDate, p.auctionEndDate, tz); // same-day auctions only

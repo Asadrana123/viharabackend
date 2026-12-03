@@ -17,6 +17,7 @@
 // "Live" = what the public /auctions page shows (productController.getAllProducts:
 // showOnAuctions, not a test property, not sold), minus cancelled auctions.
 // Reserve prices and anything not on the public page are never selected.
+const { paymentFact } = require("../../config/financing");
 const productModel = require("../../model/property/productModel");
 const { listingPageUrl } = require("../../config/siteUrls");
 const { DateTime } = require("luxon");
@@ -34,7 +35,7 @@ const PROJECTION = {
   beds: 1, baths: 1, squareFootage: 1, propertyType: 1, assetType: 1,
   occupancyStatus: 1, startBid: 1, currentBid: 1, onlineOrInPerson: 1,
   auctionStartDate: 1, auctionEndDate: 1, slug: 1, status: 1,
-  "investmentData.valuation.ViharaValue": 1,
+  "investmentData.valuation.ViharaValue": 1, financing: 1,
 };
 
 const CACHE_TTL_MS = Number(process.env.MAYA_LISTINGS_CACHE_MS || 2 * 60 * 1000);
@@ -231,6 +232,7 @@ function describeListing(p, now = new Date()) {
   const value = p.investmentData?.valuation?.ViharaValue;
   if (value > 0) parts.push(`Vihara's value estimate ${moneyWords(value)}`);
   parts.push(auctionWords(p, now));
+  parts.push(paymentFact(p, { spoken: true }).toLowerCase());
   if (p.slug) parts.push(`page: ${listingPageUrl(p.slug).replace(/^https?:\/\/(www\.)?/, "")}`);
   return parts.join("; ");
 }

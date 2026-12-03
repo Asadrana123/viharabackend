@@ -40,6 +40,9 @@ const DUE_STATUSES = ["pending", "no-answer"];
 // How they'll pay, spoken for TTS ({{prospect_financing}} in the prompt):
 // "cash" | "financing, pre-approved, with about ten to twenty percent down" | "not sure yet" | "".
 const DOWN_PAYMENT_SPOKEN = {
+  "10%": "with ten percent down",
+  "20%": "with twenty percent down",
+  "More than 20%": "with more than twenty percent down",
   "Under 10%": "with under ten percent down",
   "10-20%": "with about ten to twenty percent down",
   "20-30%": "with about twenty to thirty percent down",
@@ -114,7 +117,7 @@ async function loadPropertyBundle(slug) {
   const others = await productModel
     .find({ isLandingPage: true, slug: { $ne: product.slug }, status: "active" })
     .select(
-      "productName street city county state zipCode beds baths squareFootage lotSize yearBuilt monthlyHOADues occupancyStatus propertyType startBid investmentData auctionStartDate auctionEndDate"
+      "productName street city county state zipCode beds baths squareFootage lotSize yearBuilt monthlyHOADues occupancyStatus propertyType startBid investmentData auctionStartDate auctionEndDate financing"
     )
     .limit(3)
     .lean();

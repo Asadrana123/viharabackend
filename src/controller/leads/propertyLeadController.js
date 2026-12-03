@@ -363,7 +363,7 @@ const registerForDeals = catchAsyncError(async (req, res, next) => {
   if (!slugs.length) return next(new ErrorHandler("Pick at least one deal", 400));
 
   const {
-    fullName, phone, email, needsFinancing, downPayment, timezone,
+    fullName, phone, email, needsFinancing, loanType, downPayment, timezone,
     consent, consentText, consentTimestamp, eventId, smsConsent, smsConsentText,
   } = req.body;
   const extraAnswers = sanitizeFormAnswers(req.body.extraAnswers);
@@ -382,7 +382,7 @@ const registerForDeals = catchAsyncError(async (req, res, next) => {
   // Published landing properties only (same rule as /:slug/register), in the order they were picked.
   const products = await productModel
     .find({ slug: { $in: slugs }, isLandingPage: true })
-    .select("_id slug productName street city state zipCode isLandingPage brevoListId emailSequenceEnabled startBid image features auctionStartDate auctionEndDate")
+    .select("_id slug productName street city state zipCode isLandingPage brevoListId emailSequenceEnabled startBid image features auctionStartDate auctionEndDate financing")
     .lean();
   const properties = slugs.map((s) => products.find((p) => p.slug === s)).filter(Boolean);
   if (!properties.length)
@@ -406,6 +406,8 @@ const registerForDeals = catchAsyncError(async (req, res, next) => {
         email: email.trim().toLowerCase(),
         needsFinancing: needsFinancingFrom(needsFinancing),
         downPayment: downPaymentFrom(downPayment, needsFinancing),
+        // Saved only on the deals that offer this loan, with the partner behind it (internal).
+        ...(await leadLoan(property, needsFinancing === "yes" ? loanType : "")),
         quotePrice: null,
         timezone: timezone || "",
         consent: consent === true,
@@ -450,6 +452,8 @@ const registerForDeals = catchAsyncError(async (req, res, next) => {
       quotePrice: lead.quotePrice,
       needsFinancing: lead.needsFinancing,
       downPayment: lead.downPayment,
+      loanType: lead.loanType,
+      loanTypeOther: lead.loanTypeOther,
     }).catch((e) => console.error(`[property-call:finder:${lead.propertySlug}] scheduling failed:`, e.message));
     call = { attempted: true, propertySlug: lead.propertySlug };
   }

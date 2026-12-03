@@ -6,7 +6,7 @@ const { resolvePropertyTimezone, utcToWallClock } = require("../../utils/resolve
 const { normalizeMarketDataUrl } = require("../../utils/marketDataUrl");
 const { createTweakPercent, isValidTweakPercent } = require("../../services/property/priceTweakService");
 const {
-    bulletDisclaimers,
+    bulletDisclaimersFor,
     legalSections,
     getPropertyDisclaimers
 } = require("../../config/property/termsAndConditions");
@@ -145,18 +145,22 @@ exports.getProductBySlug = catchAsyncError(async (req, res, next) => {
 
 // Public — state-neutral Terms & Conditions (no property-specific section).
 exports.getDefaultTerms = (req, res) => {
-    return res.json({ success: true, bulletDisclaimers, legalSections });
+    return res.json({ success: true, bulletDisclaimers: bulletDisclaimersFor(), legalSections });
 };
 
 // Public — Terms & Conditions for one property, including its state compliance
 // section. Same content the seller receives as a PDF when the auction closes.
+// ?general=1 (the live auction room) leaves the state section out.
 exports.getProductTermsBySlug = catchAsyncError(async (req, res, next) => {
     const product = await productModel
         .findOne({ slug: req.params.slug })
-        .select("slug city county state yearBuilt")
+        .select("slug city county state yearBuilt financing")
         .lean();
     if (!product) {
         return next(new Errorhandler("Property not found", 404));
+    }
+    if (req.query.general === "1") {
+        return res.json({ success: true, bulletDisclaimers: bulletDisclaimersFor(product), legalSections });
     }
     return res.json({ success: true, ...getPropertyDisclaimers(product) });
 });

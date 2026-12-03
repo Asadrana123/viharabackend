@@ -20,6 +20,7 @@
 // advisor — Maya never states them.
 // The call's job is to learn the price the buyer would pay for the home.
 
+const { offeredLoans, paymentFact } = require("../../config/financing");
 const { DateTime } = require("luxon");
 const { resolvePropertyTimezone } = require("../../utils/resolveTimezone");
 
@@ -208,6 +209,7 @@ function crossSellEntry(index, p) {
     lines.push(`- Market estimate: ${moneyWords(estimate)}.`);
   }
   if (isPosNum(rent)) lines.push(`- Estimated rent: about ${intToWords(rent)} dollars a month.`);
+  lines.push(`- How to pay: ${paymentFact(p, { spoken: true })}.`);
   return lines.join("\n");
 }
 
@@ -243,6 +245,19 @@ function buildPropertyVoicePrompt(product = {}, otherProperties = []) {
 
   const occ = occupancy(p.occupancyStatus);
 
+  // Manage Listings → Financing. Off: Maya never brings financing up. On: loan types only, never the partner.
+  const payment = paymentFact(p, { spoken: true });
+  const hasFinancing = offeredLoans(p).length > 0;
+  const loansSpoken = payment.replace(/^.*?: /, "");
+  const financingRules = hasFinancing
+    ? `- This home can be bought with cash or with financing. The only financing offered on it: ${loansSpoken}. Never offer another kind of loan on this home.
+- Financing buyers may also have told us the kind of loan they need. This buyer's answer is: {{prospect_loan_type}}
+- If that is present, don't ask about the loan type again.
+- If they're financing: you may ask once, "Have you spoken to a lender yet?" Just note the answer, don't advise.
+- If they're financing: never name a lender, never quote a rate, payment, or loan amount, and never promise approval. Say their Vihara advisor will walk them through the next steps on the follow-up.`
+    : `- This home is CASH ONLY. Never bring up financing, loans or lenders, and never say financing might be possible on it.
+- If they ask about a loan, or their answer above says financing, tell them kindly that this one is cash only, and ask if they could pay cash. If not, say their Vihara advisor can tell them about homes that fit how they'd like to pay.`;
+
   // ── PROPERTY FACTS (only present fields) ──────────────────────────────────
   const basics = [];
   if (shortType) basics.push(`- ${shortType}.`);
@@ -258,6 +273,8 @@ function buildPropertyVoicePrompt(product = {}, otherProperties = []) {
     basics.push(`- Monthly HOA dues about ${intToWords(p.monthlyHOADues)} dollars.`);
   else basics.push("- No monthly HOA.");
   if (occ.factLine) basics.push(`- ${occ.factLine}`);
+
+  basics.push(`- How to pay: ${payment}.`);
 
   const money = [];
   if (estimateWords)
@@ -311,10 +328,7 @@ CONTEXT
 - If that price is blank, they did NOT give a quote — never mention a price they gave, and never invent one. If it is present, that quote is the reason for this call: bring it up warmly and early, thank them for putting in their number, and confirm it's the price they had in mind. It's a quote to help us match them and get their advisor ready, not a formal offer, so never treat it as binding and don't repeat it back more than once.
 - On the form they also said how they'd pay, and financing buyers said how much they plan to put down. This buyer's answer is: {{prospect_financing}}
 - If that is blank, they didn't say — don't bring it up unless they do. If it is present, use it to frame the conversation, and confirm it once in a single relaxed question after their price (for example, "and you're planning to finance with about ten to twenty percent down — is that right?"). Never ask about it more than once.
-- Financing buyers may also have told us the kind of loan they need. This buyer's answer is: {{prospect_loan_type}}
-- If that is present, don't ask about the loan type again. If it is blank and they're financing, ask once: "Is that a regular home loan, or an investor loan like a rental or fix-and-flip loan?" Just note the answer.
-- If they're financing: you may ask once, "Have you spoken to a lender yet?" Just note the answer, don't advise.
-- If they're financing: never name a lender, never quote a rate, payment, or loan amount, and never promise approval. Say their Vihara advisor will walk them through financing options on the follow-up.
+${financingRules}
 - This is a warm inbound lead. Be upbeat and genuinely helpful, never pushy.
 
 THEIR PRIVATE DEAL SHEET AND WHEN THEY'RE READY TO BUY (only when {{prospect_timeline}} is not blank)
@@ -396,12 +410,12 @@ OBJECTION HANDLING (one or two sentences, then hand the turn back; numbers as wo
 - "Why is it priced this way?" → "These are bank-direct homes priced to move — that's why the market estimate is often well above what buyers end up paying. Your advisor can walk you through the numbers."
 - "Is it occupied?" → "${occ.objection}"
 - "When can I see it or move in?" → "Let me have your advisor confirm access and timing with you directly."
-- "Can I use a mortgage?" → "Your advisor can walk you through the financing options — I'll make sure they cover it."
-- "What kind of return?" → "${rentWords ? `Rent's estimated around ${rentWords} — your advisor can model the yield against your financing.` : "Your advisor can model the yield against your financing."}"
+- "Can I use a mortgage?" → "${hasFinancing ? `Yes, this home takes financing: ${loansSpoken}. Your advisor can walk you through it.` : "This one is cash only, so it's paid in full without a home loan. Your advisor can tell you about other homes too."}"
+- "What kind of return?" → "${rentWords ? `Rent's estimated around ${rentWords} — your advisor can go through the yield with you.` : "Your advisor can go through the yield with you."}"
 - "Send me the details instead" → "Happy to — the team will follow up on the number you registered with with the full details."
 
 SAFETY & ESCALATION
-Route to the advisor whenever: they ask something you don't have a verified answer for; they ask about reserve pricing, deposits, or any internal figure${occ.known && !occ.vacant ? ", or occupancy/possession" : ""}; they want deeper comps or financing modeling; or they get frustrated or ask for a human. Say "Let me set you up with a proper call to walk you through that," then BOOK a same or next-day call with scheduleCallback — only transfer live if they want a human on the line right now. Never speculate to fill a gap.`;
+Route to the advisor whenever: they ask something you don't have a verified answer for; they ask about reserve pricing, deposits, or any internal figure${occ.known && !occ.vacant ? ", or occupancy/possession" : ""}; they want deeper comps${hasFinancing ? " or loan details" : ""}; or they get frustrated or ask for a human. Say "Let me set you up with a proper call to walk you through that," then BOOK a same or next-day call with scheduleCallback — only transfer live if they want a human on the line right now. Never speculate to fill a gap.`;
 
   const firstMessage = `Hi {{prospect_name}}, this is Maya from Vihara — you just told us you're interested in ${
     hasText(streetFull) ? streetFull : addressSpoken

@@ -6,6 +6,7 @@
 // allowed values / tier rules and passes them in.
 
 const { clientIp: realClientIp } = require("../../utils/clientIp");
+const { LOAN_SPOKEN } = require("../../config/financing");
 
 const MAX_PRICE = 3000000;
 const TOUCH_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "fbclid"];
@@ -97,7 +98,8 @@ const needsFinancingLabel = (v) => NEEDS_FINANCING_LABELS[v] || "—";
 // "How much do you plan to put down?" — asked on the auction form only when the
 // buyer picks Financing. Must match DOWN_OPTIONS in the website's
 // PropertyAuctionPage.jsx. Anything else (or no financing) is stored as "".
-const DOWN_PAYMENT = ["Under 10%", "10-20%", "20-30%", "30% or more", "Not sure"];
+// 10% / 20% / More than 20%: the /deal form (Prajwal, 3 Dec 2026). The others: /find and older leads.
+const DOWN_PAYMENT = ["10%", "20%", "More than 20%", "Under 10%", "10-20%", "20-30%", "30% or more", "Not sure"];
 const downPaymentFrom = (v, needsFinancing) =>
   needsFinancing === "yes" && DOWN_PAYMENT.includes(v) ? v : "";
 
@@ -105,7 +107,6 @@ const downPaymentFrom = (v, needsFinancing) =>
 // Home, FHA and VA loans are consumer loans; DSCR and fix-and-flip loans are business-purpose and need an investor
 // lender. The keys are config/financing.js LOAN_TYPES; financingService.leadLoan keeps only a loan the property offers.
 const LOAN_TYPE_LABELS = { residential: "home loan", fha: "FHA loan", va: "VA loan", dscr: "rental loan (DSCR)", fix_flip: "fix-and-flip loan" };
-const LOAN_TYPE_SPOKEN = { residential: "a regular home loan", fha: "an F H A loan", va: "a V A loan", dscr: "a rental loan, D S C R", fix_flip: "a fix-and-flip loan" };
 // true / false only for financing buyers who answered; null otherwise (cash, old clients, other forms).
 const preApprovedFrom = (v, needsFinancing) => (needsFinancing === "yes" && typeof v === "boolean" ? v : null);
 // The loan in words: the label, or their own words for "other" ("" when not given).
@@ -137,7 +138,7 @@ const advisorFlags = (lead = {}, property = {}) => {
 };
 // For Maya ({{prospect_loan_type}}): the loan spoken, or their own words for "other" ("" when not given).
 const loanTypeSpoken = ({ loanType, loanTypeOther } = {}) =>
-  loanType === "other" ? loanTypeOther || "another kind of loan" : LOAN_TYPE_SPOKEN[loanType] || "";
+  loanType === "other" ? loanTypeOther || "another kind of loan" : LOAN_SPOKEN[loanType] || "";
 
 /**
  * Sanitize the buy box and recompute the match range server-side.

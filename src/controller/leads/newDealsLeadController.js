@@ -11,6 +11,7 @@
 // body.request: it's saved on the lead, fills the buy box's type/condition, and
 // the request email (template 270, PROPERTY_WANTED) goes out instead of the welcome.
 const catchAsyncError = require("../../middleware/catchAsyncError");
+const { LOAN_TYPES, LOAN_LABELS } = require("../../config/financing");
 const ErrorHandler = require("../../utils/errorhandler");
 const NewDealsLead = require("../../model/leads/newDealsLeadModel");
 const { normalisePhone } = require("../../services/calling/vapiCallsService");
@@ -214,6 +215,8 @@ const registerNewDealsLead = catchAsyncError(async (req, res, next) => {
   const request = requestFrom(body.request);
   const buyBox = applyRequestToBuyBox(buildBuyBox(body.buy_box, PROPERTY_TYPES), request);
   const rawDown = body.buy_box && body.buy_box.down_payment;
+  const rawLoan = body.buy_box && body.buy_box.loan_type;
+  buyBox.loan_type = buyBox.financing === "financing" && LOAN_TYPES.includes(rawLoan) ? rawLoan : "";
   buyBox.down_payment = buyBox.financing !== "cash" && DOWN_PAYMENTS.includes(rawDown) ? rawDown : "";
   const advisorCallRequested = body.advisor_call_requested === true;
   const tier = computeTier(buyBox, advisorCallRequested);
@@ -377,6 +380,7 @@ const registerNewDealsLead = catchAsyncError(async (req, res, next) => {
       { label: "States", value: buyBox.states.join(", ") || "—" },
       { label: "Price", value: `${buyBox.price_min} – ${buyBox.price_max === null ? "3M+" : buyBox.price_max}` },
       { label: "Financing", value: labelList("financing", buyBox.financing) || "—" },
+      ...(buyBox.loan_type ? [{ label: "Loan", value: LOAN_LABELS[buyBox.loan_type] }] : []),
       { label: "Down Payment", value: DOWN_PAYMENT_LABELS[buyBox.down_payment] || "—" },
       { label: "Reach By", value: contactPrefsText(lead) || "—" },
     ],

@@ -231,6 +231,8 @@ const isMatchable = (lead) => lead.locations.length > 0 || !!lead.budget;
 function scorePair(lead, prop, now = Date.now()) {
   // A "Request a property" lead only ever sees the type and size they asked for.
   if (lead.request && !fitsRequest(lead.request, prop)) return null;
+  // A /find financing buyer only sees homes with financing on, plus the ones they signed up for themselves.
+  if (lead.financingOnly && !prop.hasFinancing && !(lead.registeredSlugs || []).includes(prop.slug)) return null;
 
   let known = 0;
   let sum = 0;

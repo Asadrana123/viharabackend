@@ -4,12 +4,15 @@
 // frontend via GET /api/v1/product/terms[/:slug] and rendered to PDF for the
 // seller auction-closed email (utils/termsPdfExport.js).
 
+const { offeredLoans } = require("../financing");
+
 // ============================================================
-// Common (state-neutral) bullet disclaimers — apply to every property
+// Common (state-neutral) bullet disclaimers — apply to every property. The payment line follows Manage Listings →
+// Financing: "in cash" unless the property has financing on.
 // ============================================================
-const bulletDisclaimers = [
+const bulletDisclaimersFor = (product) => [
   "By placing a bid in this auction, the bidder acknowledges and agrees to the following terms and conditions.",
-  "The auction winner must complete payment, either in cash or through financing, within 30 days of the seller’s approval confirmation. Failure to do so will result in forfeiture of the Earnest Money Deposit.",
+  `The auction winner must complete payment${offeredLoans(product).length ? ", either in cash or through financing," : " in cash"} within 30 days of the seller’s approval confirmation. Failure to do so will result in forfeiture of the Earnest Money Deposit.`,
   "Sales are on an 'as is', 'where is' basis with no representation as to status of title or condition of the property. In order to obtain the most up-to-date status of a particular property, interested parties must attend the REO sale at the time, date and place scheduled. It is recommended that any person who intends to bid at a REO auction should consult with an attorney and conduct a title search.",
   "Property may be subject to leasehold interests or other rights or claims of various tenants or other occupants, and Buyer may be subject to the United States Service Members Civil Relief Act, or other federal, state or local law, as applicable.",
   "No physical access/ability to conduct inspections prior to purchase. Buyer assumes all risk.",
@@ -253,7 +256,7 @@ const getPropertyDisclaimers = (product = {}) => {
   }
 
   return {
-    bulletDisclaimers,
+    bulletDisclaimers: bulletDisclaimersFor(product),
     legalSections: [...COMMON_SECTIONS, compliance, IMPORTANT_NOTICE]
   };
 };
@@ -263,7 +266,7 @@ const getPropertyDisclaimers = (product = {}) => {
 const legalSections = [...COMMON_SECTIONS, IMPORTANT_NOTICE];
 
 module.exports = {
-  bulletDisclaimers,
+  bulletDisclaimersFor,
   legalSections,
   getPropertyDisclaimers
 };

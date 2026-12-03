@@ -57,3 +57,32 @@ test("partners need a name, a type and real state codes", () => {
   assert.throws(() => cleanPartner({ type: "bank" }), /name is required/);
   assert.throws(() => cleanPartner({ name: "Fay", type: "bank", states: ["Texas"] }), /state code/);
 });
+
+const { getPropertyDisclaimers } = require("../../config/property/termsAndConditions");
+const { buildPropertyVoicePrompt } = require("../calling/propertyVoicePromptBuilder");
+const { scorePair } = require("../buyerMatch/scoring");
+const OFF = { street: "1 Test St", city: "San Francisco", state: "CA", financing: { enabled: false, loans: [] } };
+const ON = { ...OFF, financing: { enabled: true, loans: [{ loanType: "residential", name: "Home loan" }] } };
+
+test("the terms' payment line follows the Financing tab", () => {
+  const line = (p) => getPropertyDisclaimers(p).bulletDisclaimers[1];
+  assert.match(line(OFF), /payment in cash within 30 days/);
+  assert.match(line(ON), /payment, either in cash or through financing, within 30 days/);
+  assert.match(line({ ...OFF, financing: undefined }), /payment in cash within 30 days/);
+});
+
+test("Maya offers only this home's loan types, and none on a cash-only home", () => {
+  const script = (p) => buildPropertyVoicePrompt(p).systemPrompt;
+  assert.match(script(OFF), /CASH ONLY/);
+  assert.doesNotMatch(script(OFF), /financing options|takes financing/);
+  assert.match(script(ON), /The only financing offered on it: a regular home loan\./);
+  assert.doesNotMatch(script(ON), /CASH ONLY|D S C R/);
+});
+
+test("a /find financing buyer is only matched to homes with financing on, or ones they picked", () => {
+  const lead = { financingOnly: true, locations: [], registeredSlugs: ["picked"] };
+  assert.equal(scorePair(lead, { slug: "cash", hasFinancing: false }), null);
+  for (const prop of [{ slug: "fin", hasFinancing: true }, { slug: "picked", hasFinancing: false }]) {
+    assert.notEqual(scorePair({ ...lead, budget: { min: null, max: 500000 }, engagement: {} }, { price: 300000, regions: [], ...prop }), null);
+  }
+});

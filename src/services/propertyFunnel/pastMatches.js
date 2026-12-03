@@ -53,6 +53,7 @@ function matchLead(lead, properties, { now, adPropertyIds = [], limit } = {}) {
       }
       if (a.request && a.request.types && a.request.types.length && !a.request.types.includes(p.type)) continue;
       if (a.request && a.request.bedsMin && p.beds < a.request.bedsMin) continue;
+      if (a.financingOnly && !p.hasFinancing) continue; // /find financing buyers (profiles.js)
     }
 
     let score = 0;
@@ -148,6 +149,7 @@ function answersFromProfile(l) {
     // A price they quoted on a property page is not a budget (Prajwal): skip the budget check for these leads.
     budgetMax: !fromHome && l.budget && l.budget.max != null ? l.budget.max : null,
     purpose,
+    financingOnly: l.financingOnly || null,
     request: l.request && (l.request.types?.length || l.request.bedsMin)
       ? { types: l.request.types || [], bedsMin: l.request.bedsMin || null }
       : l.minBeds ? { types: [], bedsMin: l.minBeds } : null,
@@ -177,7 +179,7 @@ function mergePeople(rows) {
     for (const s of r.entryPropertyIds || []) if (!p.entryPropertyIds.includes(s)) p.entryPropertyIds.push(s);
     if (r.adId && !p.adIds.includes(r.adId)) p.adIds.push(r.adId);
     const A = r.answers || {};
-    for (const k of ["budgetMax", "purpose", "pay", "request"]) if (p.answers[k] == null && A[k] != null) p.answers[k] = A[k];
+    for (const k of ["budgetMax", "purpose", "pay", "request", "financingOnly"]) if (p.answers[k] == null && A[k] != null) p.answers[k] = A[k];
     // A state they told us (Meta form, finder, buy box) beats one read off a home, whichever form came first.
     if ((A.states || []).length && (!(p.answers.states || []).length || (p.answers.stateFromHome && !A.stateFromHome))) {
       p.answers.states = A.states;
@@ -232,7 +234,7 @@ async function loadMatchProperties(funnelProps, now) {
   const open = funnelProps.filter((p) => p.status === "upcoming" || p.status === "live");
   if (!open.length) return [];
   const docs = await Product.find({ _id: { $in: open.map((p) => p._id) } })
-    .select("slug state propertyType beds startBid occupancyStatus financeability auctionStartDate auctionEndDate investmentData.valuation.ViharaValue investmentData.rental.estimatedAnnualRent investmentData.rental.estimatedMonthlyRent")
+    .select("slug state propertyType beds startBid occupancyStatus financeability financing.enabled auctionStartDate auctionEndDate investmentData.valuation.ViharaValue investmentData.rental.estimatedAnnualRent investmentData.rental.estimatedMonthlyRent")
     .lean();
   return docs.filter((d) => TYPE[d.propertyType]).map((d) => {
     const annual = Number(d.investmentData?.rental?.estimatedAnnualRent) || (Number(d.investmentData?.rental?.estimatedMonthlyRent) || 0) * 12 || null;
@@ -240,7 +242,7 @@ async function loadMatchProperties(funnelProps, now) {
       id: d.slug, state: stateCode(d.state), type: TYPE[d.propertyType], beds: Number(d.beds) || 0,
       startingBid: typeof d.startBid === "number" ? d.startBid : null,
       marketEstimate: Number(d.investmentData?.valuation?.ViharaValue) || null, rentEstimate: annual ? annual / 12 : null,
-      occupancy: OCCUPANCY[d.occupancyStatus] || "unknown", financeability: d.financeability || "unknown",
+      occupancy: OCCUPANCY[d.occupancyStatus] || "unknown", financeability: d.financeability || "unknown", hasFinancing: d.financing?.enabled === true,
       saleStart: toDate(d.auctionStartDate), saleEnd: toDate(d.auctionEndDate),
       status: (open.find((p) => String(p._id) === String(d._id)) || {}).status,
     };

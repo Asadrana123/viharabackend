@@ -31,6 +31,22 @@ const SEED_PARTNERS = [
   { name: "Fay Financing", type: "private_lender", loanTypes: ["dscr", "fix_flip"], notes: "DSCR and fix-and-flip" },
 ];
 
+// How Maya says each loan on a call.
+const LOAN_SPOKEN = {
+  residential: "a regular home loan", fha: "an F H A loan", va: "a V A loan", dscr: "a rental loan, D S C R", fix_flip: "a fix-and-flip loan",
+};
+
+/** The loans buyers are offered on this property ([] = cash only). product.financing never carries a partner. */
+const offeredLoans = (product) => (product?.financing?.enabled === true ? product.financing.loans || [] : []);
+
+/** "Cash only" / "Cash or financing (Home loan)", for Maya's facts. spoken = the words she says out loud. */
+function paymentFact(product, { spoken = false } = {}) {
+  const loans = offeredLoans(product).map((l) => (spoken && LOAN_SPOKEN[l.loanType]) || l.name).filter(Boolean);
+  if (!loans.length) return "Cash only";
+  return spoken ? `Cash or financing: ${loans.join(", or ")}` : `Cash or financing (${loans.join(", ")})`;
+}
+
 module.exports = {
+  LOAN_SPOKEN, offeredLoans, paymentFact,
   LOAN_TYPES, LOAN_LABELS, PARTNER_TYPES, PARTNER_STATUSES, PARTNER_STATUS_LABELS, FINANCEABILITY_LABELS, SEED_PARTNERS,
 };
