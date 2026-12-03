@@ -49,6 +49,8 @@ test("cleanAsset: refuses a path that could leave the asset bank, an unknown fil
   assert.throws(() => cleanAsset(clip({ sha256: "x" })), /SHA-256/);
   assert.throws(() => cleanAsset(clip({ bytes: 0 })), /1 byte/);
   assert.throws(() => cleanAsset(clip({ source: "anything" })), /source/);
+  // The music library (item 5, 2026-12-03).
+  assert.equal(cleanAsset(clip({ source: "music", group: "music-library", item: "calm-piano", kind: "music", name: "track.mp3" })).key, "asset-bank/music-library/calm-piano/music/track.mp3");
 });
 
 test("cleanAsset: a record too long to keep is replaced by a note (the file itself is in the bucket)", () => {

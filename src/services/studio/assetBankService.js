@@ -4,7 +4,9 @@
 // bucket, under asset-bank/<group>/<item>/<kind>/<name>, and sends what it knows about each one. This file checks
 // what it sends; the bucket keys stay on the backend (cutStorage.js).
 
-const SOURCES = new Set(["clip", "cut", "preproduction", "ugc", "creative", "record"]);
+// music: the Studio's music library, each track and its rights record (item 5, 2026-12-03), so an editor's upload
+// is not kept only on the server's disk.
+const SOURCES = new Set(["clip", "cut", "preproduction", "ugc", "creative", "record", "music"]);
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,150}$/;
 const KIND = /^[a-z0-9][a-z0-9-]{0,40}$/;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.(mp4|webm|mov|png|jpg|jpeg|webp|mp3|wav|json)$/;

@@ -21,7 +21,7 @@ const approvalSchema = new mongoose.Schema(
 const studioAssetSchema = new mongoose.Schema(
   {
     key: { type: String, required: true, unique: true },
-    // clip, cut, preproduction, ugc, creative or record.
+    // clip, cut, preproduction, ugc, creative, record, or music (the Studio's music library).
     source: { type: String, required: true, index: true },
     // The property id, or "no-property" for cast and other files that show none.
     group: { type: String, required: true, index: true },
