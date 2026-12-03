@@ -6,7 +6,7 @@
 // Creative OS checks every step again (src/loop/studio-ugc.ts); these checks only keep a stale, doubled or
 // out-of-turn click from being queued. Nothing paid is started from here: a paid step waits for the server.
 
-const { cleanBuyer } = require("./runService");
+const { cleanBuyer, cleanMusic } = require("./runService");
 
 /** What one UGC video may spend across retries (the Creative OS's UGC_LIMIT_USD, as D-044 for a video). */
 const UGC_LIMIT_USD = 15;
@@ -37,7 +37,7 @@ const UGC_ID = /^\d{6,}\.\d{1,9}$/;
 const LINE_ID = /^[a-z][a-z0-9-]{0,15}$/;
 const IMAGE_ID = /^img-[a-z0-9-]{1,40}$/;
 const PART_REF = /^(picture|room\/img-[a-z0-9-]{1,40}|[a-z][a-z0-9-]{0,15}\/(voice|talk|cutaway|s[1-8]))$/;
-const SLOT = /^(cut|layers|picture|room-[a-z0-9-]{1,80}|part-[a-z0-9-]{1,80}|photo-[a-z0-9-]{1,80}|reuse-[a-f0-9]{16,40})$/;
+const SLOT = /^(cut|layers|picture|room-[a-z0-9-]{1,80}|part-[a-z0-9-]{1,80}|photo-[a-z0-9-]{1,80}|reuse-[a-f0-9]{16,40}|music-[a-z0-9-]{1,80})$/;
 
 const clip = (value, max) => String(value ?? "").slice(0, max);
 const strings = (list, n, max) => (Array.isArray(list) ? list.slice(0, n).map((s) => clip(s, max)) : []);
@@ -97,8 +97,8 @@ const actProblem = (u, user) => (user.role === "admin" || String(u.requestedBy) 
 
 const openSteps = (u, types) => (u.commands ?? []).filter((x) => !x.doneAt && (!types || types.includes(x.type)));
 // Steps that run for a while on the server, during which nothing else is sent.
-const LONG = ["make", "picture", "furnish", "build", "layers"];
-const LONG_WORDS = { make: "The video's parts are being made", picture: "Maya's picture is being drawn", furnish: "The empty rooms are being furnished", build: "The video is being put together", layers: "The layers for Premiere are being made" };
+const LONG = ["make", "picture", "furnish", "build", "layers", "music"];
+const LONG_WORDS = { make: "The video's parts are being made", picture: "Maya's picture is being drawn", furnish: "The empty rooms are being furnished", build: "The video is being put together", layers: "The layers for Premiere are being made", music: "The music is being put in" };
 
 function notBusy(u) {
   if (u.state === "queued") throw new Error("This UGC video has not started yet. Wait a moment, then click Refresh from server.");
@@ -310,6 +310,26 @@ function layersCommand(u) {
   return { command: { type: "layers" }, state: u.state };
 }
 
+/**
+ * The editor's music (Preetham, 2026-12-03, item 5: music for UGC videos too, as a Studio video's D-051): a library
+ * track at a volume and start point, or none. Free; a video already put together is put together again with it.
+ */
+function musicCommand(u, body) {
+  inState(u, ["script", "storyboard", "making", "clips", "review"], "Music is chosen once the script is written, and before the video is decided.");
+  if (u.decision?.state === "approved" || u.decision?.state === "rejected") throw new Error(`This video is already ${u.decision.state}, so its music stays as it is.`);
+  const tracks = u.music?.tracks ?? [];
+  const track = body?.track ? String(body.track) : null;
+  const t = track ? tracks.find((x) => x.id === track) : null;
+  if (track && !t) throw new Error(`"${clip(track, 80)}" is not a track in the music library. Click Refresh from server and choose again.`);
+  const volume = track ? Number(body?.volume ?? 0.16) : null;
+  if (track && (!Number.isFinite(volume) || volume < 0.02 || volume > 0.5)) throw new Error("The music's volume is between 2% and 50% of the voice.");
+  const start = track ? Math.round(Math.max(0, Number(body?.start ?? 0) || 0) * 10) / 10 : 0;
+  if (t && start > 0 && t.seconds > 0 && start > t.seconds - 3) throw new Error(`This track is ${Math.round(t.seconds)} s long: start the music before ${Math.max(0, Math.floor(t.seconds - 3))} s.`);
+  const now = u.music ?? {};
+  if (track === (now.track ?? null) && (!track || (Math.abs(volume - (now.volume ?? 0)) < 0.005 && Math.abs(start - (now.start ?? 0)) < 0.05))) throw new Error("That is the music the video has now.");
+  return { command: { type: "music", data: { track, ...(track ? { volume: Math.round(volume * 100) / 100, start } : {}) } }, state: u.state };
+}
+
 /** The editor's decision on the cut, in their words: approve, ask for changes (back to the script), or reject. */
 function cutCommand(u, body) {
   inState(u, ["review"], "There is no video waiting for your decision.");
@@ -423,6 +443,8 @@ function cleanUgcUpdate(x) {
   else if (x.cut && typeof x.cut === "object") f.cut = { seconds: Number(x.cut.seconds) || 0, builtAt: clip(x.cut.builtAt, 40), by: clip(x.cut.by, 80) };
   if (x.layers === null) f.layers = null;
   else if (x.layers && typeof x.layers === "object") f.layers = { bytes: Number(x.layers.bytes) || 0, files: Number(x.layers.files) || 0, cutAt: clip(x.layers.cutAt, 40), by: clip(x.layers.by, 80) };
+  if (x.music === null) f.music = null;
+  else if (x.music && typeof x.music === "object") f.music = cleanMusic(x.music);
   if (x.decision === null) f.decision = null;
   else if (x.decision && typeof x.decision === "object") f.decision = { state: ["approved", "revise", "rejected"].includes(x.decision.state) ? x.decision.state : "revise", by: clip(x.decision.by, 80), at: clip(x.decision.at, 40), words: x.decision.words ? clip(x.decision.words, 1500) : null };
   if (has("scriptSeconds")) f.scriptSeconds = Number(x.scriptSeconds) || 0;
@@ -472,6 +494,7 @@ module.exports = {
   shotCommand,
   buildCommand,
   layersCommand,
+  musicCommand,
   cutCommand,
   photosCommand,
   priceCommand,

@@ -22,7 +22,7 @@ async function nameOf(user) {
   return profile?.name || user.name || user.email;
 }
 
-const FIELDS = ["ugcId", "name", "propertyId", "requestedByName", "buyer", "kind", "idea", "seconds", "outfit", "button", "state", "script", "problems", "edits", "scriptApproved", "storyboardApproved", "engines", "parts", "failed", "rooms", "cut", "layers", "decision", "scriptSeconds", "price", "photoChoices", "unchecked", "usablePhotos", "priceChange", "spent", "error", "notice", "notes", "updatedAt", "createdAt"];
+const FIELDS = ["ugcId", "name", "propertyId", "requestedByName", "buyer", "kind", "idea", "seconds", "outfit", "button", "state", "script", "problems", "edits", "scriptApproved", "storyboardApproved", "engines", "parts", "failed", "rooms", "cut", "layers", "music", "decision", "scriptSeconds", "price", "photoChoices", "unchecked", "usablePhotos", "priceChange", "spent", "error", "notice", "notes", "updatedAt", "createdAt"];
 
 const ugcView = async (u) => {
   const urls = Object.fromEntries(await Promise.all(Object.entries(u.media ?? {}).map(async ([slot, m]) => [slot, await viewUrl(m.key)])));
@@ -90,6 +90,7 @@ const remakeForUgc = ugcStep(s.remakeCommand);
 const shotForUgc = ugcStep(s.shotCommand);
 const buildForUgc = ugcStep(s.buildCommand);
 const layersForUgc = ugcStep(s.layersCommand);
+const musicForUgc = ugcStep(s.musicCommand);
 const cutForUgc = ugcStep(s.cutCommand);
 const photosForUgc = ugcStep(s.photosCommand);
 const priceForUgc = ugcStep(s.priceCommand);
@@ -116,7 +117,7 @@ const pollUgc = catchAsyncError(async (req, res, next) => {
     const waiting = u.commands.filter((x) => !x.doneAt && x.type !== "view").length;
     const { state, ...rest } = fields;
     Object.assign(u, rest, waiting > 0 && state !== "failed" ? {} : { state });
-    for (const k of ["script", "engines", "price", "cut", "layers", "decision"]) if (k in rest) u.markModified(k);
+    for (const k of ["script", "engines", "price", "cut", "layers", "music", "decision"]) if (k in rest) u.markModified(k);
     await u.save();
   }
   const open = await StudioUgc.find({ commands: { $elemMatch: { doneAt: null } } }).lean();
@@ -158,4 +159,4 @@ const confirmUgcFile = catchAsyncError(async (req, res, next) => {
   res.status(200).json({ success: true });
 });
 
-module.exports = { listUgc, startUgc, linesForUgc, approveScriptForUgc, pictureForUgc, furnishForUgc, roomsForUgc, approveStoryboardForUgc, engineForUgc, makeForUgc, clipForUgc, remakeForUgc, shotForUgc, buildForUgc, layersForUgc, cutForUgc, photosForUgc, priceForUgc, retryForUgc, viewForUgc, pollUgc, ugcFileLink, confirmUgcFile };
+module.exports = { listUgc, startUgc, linesForUgc, approveScriptForUgc, pictureForUgc, furnishForUgc, roomsForUgc, approveStoryboardForUgc, engineForUgc, makeForUgc, clipForUgc, remakeForUgc, shotForUgc, buildForUgc, layersForUgc, musicForUgc, cutForUgc, photosForUgc, priceForUgc, retryForUgc, viewForUgc, pollUgc, ugcFileLink, confirmUgcFile };
