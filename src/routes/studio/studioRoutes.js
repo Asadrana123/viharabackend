@@ -37,6 +37,7 @@ router.post("/ugc/:id/file", c.requireSyncKey, ugc.confirmUgcFile);
 router.post("/assets/known", c.requireSyncKey, assets.knownAssets);
 router.post("/assets/link", c.requireSyncKey, assets.assetLink);
 router.post("/assets", c.requireSyncKey, assets.recordAsset);
+router.post("/assets/move", c.requireSyncKey, assets.moveAsset);
 
 // Editors and admins.
 router.use(isAuthenticated, authorizeRoles("editor", "admin"));

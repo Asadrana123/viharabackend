@@ -6,8 +6,8 @@
 const catchAsyncError = require("../../middleware/catchAsyncError");
 const ErrorHandler = require("../../utils/errorhandler");
 const StudioAsset = require("../../model/studio/studioAssetModel");
-const { storage, uploadUrl, storedBytes } = require("../../services/studio/cutStorage");
-const { cleanAsset } = require("../../services/studio/assetBankService");
+const { storage, uploadUrl, storedBytes, copyObject, deleteObject } = require("../../services/studio/cutStorage");
+const { cleanAsset, cleanMoveFrom, MISFILED_PREFIX } = require("../../services/studio/assetBankService");
 
 const checked = (req, next) => {
   try {
@@ -42,4 +42,31 @@ const recordAsset = catchAsyncError(async (req, res, next) => {
   res.status(200).json({ success: true, key: asset.key });
 });
 
-module.exports = { knownAssets, assetLink, recordAsset };
+/**
+ * POST /api/v1/studio/assets/move  { from, asset } - a file in the misfiled folder (the 136 slides of 3 Dec) moved to
+ * its right key inside the bucket: copied, the copy checked by size, its record moved, and only then the old file
+ * removed. Nothing outside that folder is ever moved or removed.
+ */
+const moveAsset = catchAsyncError(async (req, res, next) => {
+  if (!storage()) return next(new ErrorHandler("Storage is not set up.", 503));
+  let from;
+  try {
+    from = cleanMoveFrom(req.body?.from);
+  } catch (e) {
+    return next(new ErrorHandler(e.message, 400));
+  }
+  const asset = checked(req, next);
+  if (!asset) return;
+  if (asset.key.startsWith(MISFILED_PREFIX)) return next(new ErrorHandler("A file is moved out of the misfiled folder, not into it.", 400));
+  const old = await StudioAsset.findOne({ key: from }).lean();
+  if (!old) return next(new ErrorHandler("That file is not in the bank's list.", 404));
+  if (old.sha256 !== asset.sha256 || old.bytes !== asset.bytes) return next(new ErrorHandler("That is not the same file, so it is not moved.", 409));
+  if ((await storedBytes(asset.key)) !== asset.bytes) await copyObject(from, asset.key);
+  if ((await storedBytes(asset.key)) !== asset.bytes) return next(new ErrorHandler("The copy is missing or not the right size, so the old file is kept.", 409));
+  await StudioAsset.updateOne({ key: asset.key }, { $set: { ...asset, uploadedAt: old.uploadedAt ?? new Date() } }, { upsert: true });
+  await StudioAsset.deleteOne({ key: from });
+  await deleteObject(from);
+  res.status(200).json({ success: true, key: asset.key });
+});
+
+module.exports = { knownAssets, assetLink, recordAsset, moveAsset };

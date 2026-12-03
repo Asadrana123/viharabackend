@@ -6,10 +6,14 @@
 
 // music: the Studio's music library, each track and its rights record (item 5, 2026-12-03), so an editor's upload
 // is not kept only on the server's disk.
-const SOURCES = new Set(["clip", "cut", "preproduction", "ugc", "creative", "record", "music"]);
+// build: a build page and its sounds; data: the small records on the server's /data volume (follow-up, 2026-12-03).
+const SOURCES = new Set(["clip", "cut", "preproduction", "ugc", "creative", "record", "music", "build", "data"]);
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,150}$/;
 const KIND = /^[a-z0-9][a-z0-9-]{0,40}$/;
-const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.(mp4|webm|mov|png|jpg|jpeg|webp|mp3|wav|json)$/;
+// As the Creative OS's (src/video/asset-bank.ts): media, build pages and the data folders' records, any case.
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.(mp4|webm|mov|png|jpg|jpeg|webp|gif|svg|mp3|wav|m4a|json|jsonl|html|md|txt|csv|yaml|yml|pdf)$/i;
+/** The folder 136 slides landed in on 3 Dec ("[object Object]"); a file is moved only out of it. */
+const MISFILED_PREFIX = "asset-bank/object-Object-/";
 const SHA256 = /^[a-f0-9]{64}$/;
 const APPROVAL = new Set(["approved", "rejected", "pending"]);
 const MAX_BYTES = 500 * 1e6;
@@ -66,4 +70,11 @@ function cleanAsset(a) {
   };
 }
 
-module.exports = { cleanAsset, MAX_BYTES };
+/** A move's from-key: only a file in the misfiled folder, never anything else in the bucket. */
+function cleanMoveFrom(from) {
+  const s = String(from ?? "");
+  if (!s.startsWith(MISFILED_PREFIX) || s.includes("..") || s.length > 600) throw new Error("Only a file in the misfiled folder is moved.");
+  return s;
+}
+
+module.exports = { cleanAsset, cleanMoveFrom, MISFILED_PREFIX, MAX_BYTES };

@@ -6,7 +6,7 @@
 //
 // Env: SPACES_KEY, SPACES_SECRET, SPACES_REGION (e.g. nyc3), SPACES_BUCKET.
 
-const { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand } = require("@aws-sdk/client-s3");
+const { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, CopyObjectCommand, DeleteObjectCommand } = require("@aws-sdk/client-s3");
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 
 const SHA256 = /^[a-f0-9]{64}$/;
@@ -97,4 +97,19 @@ async function storedBytes(key, env = process.env) {
   }
 }
 
-module.exports = { storage, cleanCut, uploadUrl, viewUrl, storedBytes, putObject, putFile, downloadTo };
+/** Copies a stored file to another key in the same bucket (the asset bank's misfiled slides, 2026-12-03). */
+async function copyObject(from, to, env = process.env) {
+  const s = storage(env);
+  if (!s) throw new Error("Storage is not set up.");
+  // CopySource is "<bucket>/<key>", each part URL-encoded.
+  await s.client.send(new CopyObjectCommand({ Bucket: s.bucket, Key: to, CopySource: `${s.bucket}/${from.split("/").map(encodeURIComponent).join("/")}` }));
+}
+
+/** Removes a stored file: only after its copy is checked (copyObject, then storedBytes). */
+async function deleteObject(key, env = process.env) {
+  const s = storage(env);
+  if (!s) throw new Error("Storage is not set up.");
+  await s.client.send(new DeleteObjectCommand({ Bucket: s.bucket, Key: key }));
+}
+
+module.exports = { storage, cleanCut, uploadUrl, viewUrl, storedBytes, putObject, putFile, downloadTo, copyObject, deleteObject };
