@@ -178,3 +178,15 @@ test("the layers' progress is kept clean, and null clears it (Preetham, 2026-12-
   assert.deepEqual(cleanProgress(undefined), []);
   assert.equal(cleanProgress([{ runId: "x", progress: { ...p, step: 9, expectedSeconds: 99999, startedAt: "bad" } }])[0].progress.step, 4);
 });
+
+test("a clip's change is taken on submit and made again in one step (Preetham, 2026-12-03)", () => {
+  const { clipCommand } = require("./runService");
+  const clips = [{ ref: "two/s1", state: "pending", note: null, usd: 0.38 }];
+  const step = clipCommand(run({ state: "clips", clips, spent: 5 }), { ref: "two/s1", decision: "change", words: "slower dolly in, camera lower" });
+  assert.deepEqual(step.command, { type: "clip", choice: "two/s1", decision: "change", words: "slower dolly in, camera lower" });
+  assert.equal(step.state, "generating");
+  assert.equal(step.clips[0].state, "changing");
+  assert.throws(() => clipCommand(run({ state: "clips", clips }), { ref: "two/s1", decision: "change", words: " " }), /what to change/);
+  assert.throws(() => clipCommand(run({ state: "clips", clips, spent: 14.9 }), { ref: "two/s1", decision: "change", words: "lower" }), /limit/);
+  assert.throws(() => clipCommand(run({ state: "storyboard", frames: [{ ref: "hook/still", state: "pending" }] }), { ref: "hook/still", decision: "change", words: "x" }), /Draw again/);
+});

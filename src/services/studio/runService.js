@@ -163,7 +163,7 @@ function cleanUpdate(u) {
       // Lines the editor saved that are longer than their cards, waiting for Yes or No (Preetham, 2026-12-03).
       linesCheck: cleanLinesCheck(u?.linesCheck),
       framesPrice: Number(u?.framesPrice) || 0,
-      clips: Array.isArray(u?.clips) ? u.clips.slice(0, 100).map((c) => ({ ref: clip(c?.ref, 120), state: clip(c?.state, 30), note: c?.note ? clip(c.note, 500) : null, slot: clip(c?.slot, 90), reused: c?.reused === true })) : [],
+      clips: Array.isArray(u?.clips) ? u.clips.slice(0, 100).map((c) => ({ ref: clip(c?.ref, 120), state: clip(c?.state, 30), note: c?.note ? clip(c.note, 500) : null, slot: clip(c?.slot, 90), reused: c?.reused === true, usd: Math.max(0, Number(c?.usd) || 0) })) : [],
       cut: u?.cut ? { name: clip(u.cut.name, 120), state: clip(u.cut.state, 30), seconds: Number(u.cut.seconds) || 0 } : null,
       // What the video has cost so far, item by item, and by tool.
       costs: cleanCosts(u?.costs),
@@ -793,6 +793,18 @@ function clipCommand(run, body) {
     return { command: { type: "clip", choice: ref, decision: "undo" }, state: run.state, ...(board ? { frames: updated } : { clips: updated }) };
   }
   if (target.state !== "pending") throw new Error(`This ${board ? "frame" : "clip"} is already ${target.state}.`);
+  if (decision === "change") {
+    // Preetham, 2026-12-03 (his change requests, item 3): a clip's change is taken on submit and the clip is made
+    // again straight away, at the price on the button; no "rejected" state and no second click.
+    if (board) throw new Error("A storyboard picture is changed with Send back, then Draw again.");
+    const words = String(body?.words ?? "").trim();
+    if (!words) throw new Error("Say what to change in this clip, for example \"slower dolly in, camera lower\".");
+    if (words.length > 600) throw new Error("Keep the change under 600 characters: say the one or two things to change.");
+    const price = (Number(target.usd) || 0) + (run.remakePrice ?? 0);
+    if ((run.spent ?? 0) + price > VIDEO_LIMIT_USD) throw new Error(`This is over the $${VIDEO_LIMIT_USD} limit for a video. An admin decides what happens next.`);
+    const updated = list.map((c) => (c.ref === ref ? { ...c, state: "changing", note: words } : c));
+    return { command: { type: "clip", choice: ref, decision: "change", words }, state: "generating", clips: updated };
+  }
   if (decision !== "approve" && decision !== "reject") throw new Error("Approve or reject.");
   const words = String(body?.words ?? "").trim();
   if (decision === "reject" && !words) throw new Error(`Say what is wrong with this ${board ? "frame" : "clip"}.`);
