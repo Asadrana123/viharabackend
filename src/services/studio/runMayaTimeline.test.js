@@ -75,12 +75,19 @@ test("music is a track from the library at a volume, or none, once the plan is a
   assert.throws(() => musicCommand(run({ state: "cut", music }), { track: null }), /music the video has now/);
   assert.throws(() => musicCommand(run({ state: "gate-a", music }), { track: "placeholder-pad" }), /once the plan is approved/);
   assert.throws(() => musicCommand(run({ state: "done", music }), { track: "placeholder-pad" }), /once the plan is approved/);
+  // Trim (Preetham, 2026-12-03, item 5): where in the track it starts, with at least 3 s left; a new start alone is a change.
+  assert.deepEqual(musicCommand(run({ state: "cut", music }), { track: "placeholder-pad", volume: 0.2, start: 12.34 }).command.data, { track: "placeholder-pad", volume: 0.2, start: 12.3 });
+  assert.throws(() => musicCommand(run({ state: "cut", music }), { track: "placeholder-pad", start: 58 }), /start the music before 57 s/);
+  const chosen = { ...music, track: "placeholder-pad", volume: 0.16, start: 0 };
+  assert.equal(musicCommand(run({ state: "cut", music: chosen }), { track: "placeholder-pad", volume: 0.16, start: 20 }).command.data.start, 20);
+  assert.throws(() => musicCommand(run({ state: "cut", music: { ...chosen, start: 20 } }), { track: "placeholder-pad", volume: 0.16, start: 20 }), /music the video has now/);
 });
 
 test("a music track is sent to the Studio to listen to before choosing", () => {
   assert.equal(cleanSlot("music-placeholder-pad"), "music-placeholder-pad");
   assert.equal(cleanCut("AT1-V01/music-placeholder-pad", { sha256: "a".repeat(64), name: "music-placeholder-pad.mp3", bytes: 1000 }).key, `cuts/AT1-V01/music-placeholder-pad/${"a".repeat(64)}.mp3`);
-  assert.deepEqual(cleanUpdate({ runId: "1793500000.000001", state: "cut", music }).fields.music, music);
+  assert.deepEqual(cleanUpdate({ runId: "1793500000.000001", state: "cut", music }).fields.music, { ...music, start: 0 });
+  assert.equal(cleanUpdate({ runId: "1793500000.000001", state: "cut", music: { ...music, start: 12.5 } }).fields.music.start, 12.5);
 });
 
 test("Claude's chat answer keeps a change the Studio can make, and drops anything else", () => {

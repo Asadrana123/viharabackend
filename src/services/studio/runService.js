@@ -637,9 +637,13 @@ function musicCommand(run, body) {
   if (track && !(run.music?.tracks ?? []).some((t) => t.id === track)) throw new Error(`"${track}" is not a track in the music library. Click Refresh from server and choose again.`);
   const volume = track ? Number(body?.volume ?? 0.16) : null;
   if (track && (!Number.isFinite(volume) || volume < 0.02 || volume > 0.5)) throw new Error("The music's volume is between 2% and 50% of the voice.");
-  if (track === (run.music?.track ?? null) && (!track || Math.abs(volume - (run.music?.volume ?? 0)) < 0.005)) throw new Error("That is the music the video has now.");
+  // Where in the track the music starts (Preetham, 2026-12-03, item 5: trim); at least 3 s of the track is left.
+  const start = track ? Math.round(Math.max(0, Number(body?.start ?? 0) || 0) * 10) / 10 : 0;
+  const length = (run.music?.tracks ?? []).find((t) => t.id === track)?.seconds ?? 0;
+  if (track && start > 0 && length > 0 && start > length - 3) throw new Error(`This track is ${Math.round(length)} s long: start the music before ${Math.max(0, Math.floor(length - 3))} s.`);
+  if (track === (run.music?.track ?? null) && (!track || (Math.abs(volume - (run.music?.volume ?? 0)) < 0.005 && Math.abs(start - (run.music?.start ?? 0)) < 0.05))) throw new Error("That is the music the video has now.");
   const built = ["cut", "revision", "ready-to-build"].includes(run.state);
-  return { command: { type: "music", data: { track, ...(track ? { volume: Math.round(volume * 100) / 100 } : {}) } }, state: built ? "building" : "updating" };
+  return { command: { type: "music", data: { track, ...(track ? { volume: Math.round(volume * 100) / 100, ...(start > 0 ? { start } : {}) } : {}) } }, state: built ? "building" : "updating" };
 }
 
 const TRACK_TYPES = { "audio/mpeg": ".mp3", "audio/mp3": ".mp3", "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/wave": ".wav", "audio/mp4": ".m4a", "audio/x-m4a": ".m4a", "audio/aac": ".aac", "audio/ogg": ".ogg" };
@@ -685,6 +689,8 @@ function cleanMusic(m) {
   return {
     track: m.track ? clip(m.track, 80) : null,
     volume: m.volume == null ? null : Number(m.volume) || 0,
+    // Where in the track the music starts (item 5, 2026-12-03); 0 is the track's start.
+    start: Math.max(0, Number(m.start) || 0),
     tracks: Array.isArray(m.tracks) ? m.tracks.slice(0, 100).map((t) => ({ id: clip(t?.id, 80), title: clip(t?.title, 120), moods: Array.isArray(t?.moods) ? t.moods.slice(0, 10).map((x) => clip(x, 30)) : [], seconds: Number(t?.seconds) || 0, cleared: Boolean(t?.cleared), slot: clip(t?.slot, 90) })) : [],
   };
 }
