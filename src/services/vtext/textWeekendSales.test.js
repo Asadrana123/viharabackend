@@ -3,7 +3,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
-const { run, textFor, firstName, plannedAt, keyFor } = require("../../scripts/textWeekendSales");
+const { run, textFor, firstName, plannedAt, keyFor, isTestLead } = require("../../scripts/textWeekendSales");
 
 const NOW = new Date("2026-12-04T18:00:00Z"); // Fri 10 AM PT, before every planned time
 const PRODUCT = { _id: "p1", slug: "x", productName: "Test home" };
@@ -52,6 +52,18 @@ test("first names: accents kept, emails and initials dropped", () => {
   assert.equal(firstName({ fullName: "JOHN SMITH" }), "John");
   assert.equal(firstName({ fullName: "j." }), "");
   assert.equal(firstName({ fullName: "", firstName: "steve", email: "steve@x.com" }), "");
+});
+
+test("test leads are skipped: a name starting with \"test\", any case", async () => {
+  assert.equal(isTestLead({ fullName: "Test Vin" }), true);
+  assert.equal(isTestLead({ fullName: "test prajwal" }), true);
+  assert.equal(isTestLead({ fullName: "TEST" }), true);
+  assert.equal(isTestLead({ fullName: "Testa Rossi" }), false, "a real name that only starts with the letters");
+  assert.equal(isTestLead({ fullName: "Ann Test" }), false);
+  const { deps, calls } = fakeDeps({ loadLeads: async () => [...LEADS, lead(1, "+17019236106", { fullName: "test prajwal" })] });
+  const out = await go(deps, ["--sale=weho", "--text=1", "--send"]);
+  assert.equal(calls.length, 3);
+  assert.ok(out.skipped.some((s) => /test lead/.test(s.reason)));
 });
 
 test("planned times are the home's local time", () => {
