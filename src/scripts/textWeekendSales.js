@@ -8,7 +8,7 @@
 //   elpaso   8206 Loma Vista Pl, El Paso   Sat Dec 5, 10:30 AM MT  Sun Dec 6, 9:00 AM MT   yes (cash only)
 //
 // Who: every lead of that home (property page, /deal and /find sign-ups: propertyLead with its slug), each phone
-// number once. Spanish leads (lead.language "es") get the Spanish text where there is one.
+// number once. Test leads (QA flag, or a name starting with "test") are skipped. Spanish leads (lead.language "es") get the Spanish text where there is one.
 // Someone who already got other texts from us is texted anyway.
 //
 // Text 2 is queued with text 1 (--text=both) and checked again at send time (routeWorker):
@@ -90,6 +90,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** The planned time of a text, as a Date (the times in SALES are the home's local time). */
 const plannedAt = (sale, n) => DateTime.fromISO(SALES[sale].at[n], { zone: SALES[sale].zone }).toJSDate();
+
+/** A lead someone on the team made to try a form: its name starts with "test" ("Test Vin", "test prajwal"). */
+const isTestLead = (lead) => /^\s*test\b/i.test(String(lead.fullName || lead.firstName || ""));
 
 /** A first name fit for a text, or "" (accents allowed, for Spanish names). */
 function firstName(lead) {
@@ -197,6 +200,7 @@ async function runOne({ sale, text, SEND, limit, onlyPhones, atArg = "", assumeF
   for (const l of leads) {
     const phone = toUsSmsNumber(l.phoneNormalized) || toUsSmsNumber(l.phone);
     const label = l.fullName || l.email || String(l._id);
+    if (isTestLead(l)) { out.skipped.push({ name: label, reason: "test lead (name starts with \"test\")" }); continue; }
     if (!phone) { out.skipped.push({ name: label, reason: "not a valid US number" }); continue; }
     if (onlyPhones.length && !onlyPhones.includes(phone)) continue;
     const seen = byPhone.get(phone);
@@ -297,7 +301,7 @@ async function runOne({ sale, text, SEND, limit, onlyPhones, atArg = "", assumeF
   return out;
 }
 
-module.exports = { run, textFor, firstName, plannedAt, keyFor, SALES };
+module.exports = { run, textFor, firstName, plannedAt, keyFor, isTestLead, SALES };
 
 if (require.main === module) {
   (async () => {
