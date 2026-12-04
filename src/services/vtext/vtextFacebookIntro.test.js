@@ -27,13 +27,13 @@ beforeEach(() => {
   console.log = () => {}; console.error = () => {};
 });
 
-const NEW_TEXT = "Hi John - this is Maya from Vihara. Are you there? Reply STOP to opt out.";
+const NEW_TEXT = "Hi John, congratulations on your first step towards your next home! This is Maya from Vihara. Reply STOP to opt out.";
 
 test("renders the one first text every lead gets (no price answer needed)", () => {
   assert.equal(renderIntro(lead()).text, NEW_TEXT);
   assert.equal(renderIntro(lead({ answers: [] })).text, NEW_TEXT);
   assert.equal(renderIntro(lead({ fullName: "", firstName: "there", email: "a@b.com" })).skip, "no usable first name");
-  assert.equal(script.TEMPLATE, "Hi {First_name} - this is Maya from Vihara. Are you there? Reply STOP to opt out.");
+  assert.equal(script.TEMPLATE, "Hi {First_name}, congratulations on your first step towards your next home! This is Maya from Vihara. Reply STOP to opt out.");
 });
 
 test("the script still exports the shared helpers", () => {

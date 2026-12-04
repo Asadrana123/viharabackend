@@ -3,17 +3,31 @@ const assert = require("node:assert/strict");
 const { renderFormText, formatAuctionDate, FORM_KEYS, templateKeyFor } = require("./formIntroTexts");
 const { maybeSendFormIntroText, formTextEnabled } = require("./vtextFormIntroService");
 
-// ── Wording (one first text for every lead, 10 Nov 2026) ─────────────────────
+// ── Wording (senior's first texts, 4 Dec 2026: buyers, sellers, partners) ────
 
-test("every form sends the same first text", () => {
+const BUYER = "Hi Steve, congratulations on your first step towards your next home! This is Maya from Vihara. Reply STOP to opt out.";
+const SELLER = "Hi Steve, great first step towards selling your property! This is Maya from Vihara. Reply STOP to opt out.";
+const PARTNER = "Hi Steve, welcome to the Vihara Partner Program! This is Maya from Vihara. Reply STOP to opt out.";
+
+test("every buyer form sends the buyer first text; Sell and Partner get their own", () => {
   for (const form of FORM_KEYS) {
-    assert.equal(renderFormText(form, { name: "Steve Rogers" }).text, "Hi Steve - this is Maya from Vihara. Are you there? Reply STOP to opt out.", form);
+    const want = form === "sell" ? SELLER : form === "partner" ? PARTNER : BUYER;
+    assert.equal(renderFormText(form, { name: "Steve Rogers" }).text, want, form);
   }
 });
 
-test("no safe first name: \"Hi, this is Maya\" (never an email name)", () => {
-  assert.equal(renderFormText("sell", { name: "steve@mail.com" }).text, "Hi, this is Maya from Vihara. Are you there? Reply STOP to opt out.");
-  assert.equal(renderFormText("sell", {}).text, "Hi, this is Maya from Vihara. Are you there? Reply STOP to opt out.");
+test("no safe first name: just \"Hi,\" (never an email name)", () => {
+  assert.equal(renderFormText("sell", { name: "steve@mail.com" }).text, "Hi, great first step towards selling your property! This is Maya from Vihara. Reply STOP to opt out.");
+  assert.equal(renderFormText("partner", {}).text, "Hi, welcome to the Vihara Partner Program! This is Maya from Vihara. Reply STOP to opt out.");
+  assert.equal(renderFormText("newDeals", {}).text, "Hi, congratulations on your first step towards your next home! This is Maya from Vihara. Reply STOP to opt out.");
+});
+
+test("every first text names Vihara, has the STOP line and fits in one SMS", () => {
+  for (const form of FORM_KEYS) {
+    const text = renderFormText(form, { name: "Christopher Smith" }).text;
+    assert.match(text, /Maya from Vihara\. Reply STOP to opt out\.$/, form);
+    assert.ok(text.length <= 160, `${form}: ${text.length} characters`);
+  }
 });
 
 test("no property, page or date is needed any more; an unknown form is skipped", () => {

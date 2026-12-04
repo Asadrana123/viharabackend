@@ -6,8 +6,10 @@
 //                         can call you. Reply STOP to opt out."
 // Entering the code on the form confirms the number (method "code"). Opening a link no longer does (sms_link dropped).
 //
-// It replaces the old /deal sign-up text (one text, not two), goes to everyone who gives a number, through the
-// Twilio A2P SMS line only; opt-outs still block it.
+// It replaces the old /deal sign-up text (one text, not two) and goes to everyone who gives a number; opt-outs still
+// block it. Since 4 Dec 2026 (senior's ask) it goes like every other text: iMessage first, Twilio SMS as the backup.
+// Until then it went by Twilio SMS only. Because the buyer is waiting on the form, its SMS backup goes at any hour and
+// after 2 minutes with no receipt, not 10 (vtextSmsFallbackService.isDealSheetText).
 // Code limits: it lasts 10 minutes and allows 5 tries; 3 sends per lead and 5 per number per day.
 const crypto = require("crypto");
 const PhoneCode = require("../../model/leads/phoneCodeModel");
@@ -50,8 +52,7 @@ async function sendText(lead, { phone, body, templateKey, propertyId }) {
       to: phone,
       body,
       origin: { kind: "automation", templateKey, ...(propertyId ? { propertyId } : {}) },
-      // Twilio A2P SMS only: never the iMessage lines, and it reaches every US mobile.
-      channelPolicy: { mode: "only", channels: ["twilio-sms"] },
+      // No channelPolicy: the normal route, iMessage first and Twilio SMS as the backup (see the top of this file).
       contactName: lead.fullName,
       isReplyToInbound: false,
     });
