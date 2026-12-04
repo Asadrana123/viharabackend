@@ -11,9 +11,11 @@
 // number once. Spanish leads (lead.language "es") get the Spanish text where there is one.
 // Someone who already got other texts from us is texted anyway.
 //
-// Text 2 goes only to people whose text 1 went out (not failed, blocked or cancelled), and it is cancelled at send
-// time (routeWorker, origin.skipIfRepliedAfter) when they replied after text 1: Maya is chatting with them instead.
-// A STOP, "remove me" or "wrong number" is a reply too; a STOP also opts them out.
+// Text 2 is queued with text 1 (--text=both) and checked again at send time (routeWorker):
+//   - cancelled when they replied after text 1 (origin.skipIfRepliedAfter): Maya is chatting with them instead.
+//     A STOP, "remove me" or "wrong number" is a reply too; a STOP also opts them out.
+//   - cancelled when text 1 did not get out (origin.afterKey): failed with no SMS copy that got out, blocked or
+//     cancelled.
 //
 // It goes through the normal Vtext path (enqueueOutbound), so everything the other texts obey applies:
 //   - Consent: the Vtext consent switch in the admin decides (user, 4 Dec 2026). ON: a number with no SMS consent
@@ -26,10 +28,10 @@
 // Safe to run twice: each phone number's text has a fixed key, so a second run adds nothing.
 // A run without --send writes nothing. MUST run where DB_URI and REDIS_URL are the live ones (the Render shell).
 //
-//   node src/scripts/textWeekendSales.js --sale=sf --text=1            # dry run: who, what text, when
-//   node src/scripts/textWeekendSales.js --sale=sf --text=1 --send     # queue them
+//   node src/scripts/textWeekendSales.js --sale=sf --text=both          # dry run: who, what text, when (both texts)
+//   node src/scripts/textWeekendSales.js --sale=sf --text=both --send   # queue both texts
+//   (--text=1 or --text=2 does one of them.)
 //   Options: --limit=N, --only=<phone,phone>, --at=<ISO time> (start at this time instead of the planned one)
-// Run text 2 after text 1 has gone out (it looks at how text 1 went).
 
 require("dotenv").config();
 const mongoose = require("mongoose");
@@ -148,17 +150,34 @@ function liveDeps() {
   };
 }
 
-/** @param {object} [opts] - { argv, clock, random, gapMs, log, deps } (tests inject them; the CLI passes none) */
+/**
+ * @param {object} [opts] - { argv, clock, random, gapMs, log, deps } (tests inject them; the CLI passes none)
+ * @returns one run's result, or { text1, text2 } with --text=both
+ */
 async function run({ argv = process.argv.slice(2), clock = () => new Date(), random = Math.random, gapMs = 1000, log = console.log, deps = liveDeps() } = {}) {
-  const now = clock();
   const sale = arg(argv, "sale");
-  const text = Number(arg(argv, "text"));
+  const which = arg(argv, "text");
   if (!SALES[sale]) throw new Error(`--sale must be one of: ${Object.keys(SALES).join(", ")}`);
-  if (![1, 2].includes(text)) throw new Error("--text must be 1 or 2");
-  const SEND = argv.includes("--send");
-  const limit = Number(arg(argv, "limit")) || 0;
-  const onlyPhones = arg(argv, "only").split(",").map((s) => toUsSmsNumber(s.trim())).filter(Boolean);
-  const planned = arg(argv, "at") ? new Date(arg(argv, "at")) : plannedAt(sale, text);
+  if (!["1", "2", "both"].includes(which)) throw new Error("--text must be 1, 2 or both");
+  const common = {
+    sale,
+    SEND: argv.includes("--send"),
+    limit: Number(arg(argv, "limit")) || 0,
+    onlyPhones: arg(argv, "only").split(",").map((s) => toUsSmsNumber(s.trim())).filter(Boolean),
+    now: clock(), random, gapMs, log, deps,
+  };
+  if (which !== "both") return runOne({ ...common, text: Number(which), atArg: arg(argv, "at") });
+  // Both: text 2 is queued right after text 1, for the same people. The send-time checks (routeWorker) cancel it
+  // if they reply after text 1 or text 1 does not get out.
+  const text1 = await runOne({ ...common, text: 1 });
+  log("\n----------------------------------------\n");
+  const firstGoing = new Set((common.SEND ? text1.queued : text1.sendable).map((s) => s.phone));
+  const text2 = await runOne({ ...common, text: 2, assumeFirst: firstGoing });
+  return { text1, text2 };
+}
+
+async function runOne({ sale, text, SEND, limit, onlyPhones, atArg = "", assumeFirst = new Set(), now, random, gapMs, log, deps }) {
+  const planned = atArg ? new Date(atArg) : plannedAt(sale, text);
   if (Number.isNaN(planned.getTime())) throw new Error("--at is not a valid time");
   const base = planned < now ? now : planned;
   const config = SALES[sale];
@@ -201,9 +220,10 @@ async function run({ argv = process.argv.slice(2), clock = () => new Date(), ran
     if (contact?.optOut?.isOptedOut) { skip("opted out"); continue; }
     if (["bad", "invalid", "landline"].includes(contact?.phoneStatus)) { skip(`marked as a bad number (${contact.phoneStatus})`); continue; }
     if (text === 2) {
-      const firstStatus = look.firstTexts.get(keyFor(sale, 1, p.phone));
+      const firstStatus = look.firstTexts.get(keyFor(sale, 1, p.phone)) || (assumeFirst.has(p.phone) ? "queued" : null);
       if (!firstStatus) { skip("did not get text 1"); continue; }
-      if (NOT_SENT.includes(firstStatus)) { skip(`text 1 was ${firstStatus}`); continue; }
+      // A failed text 1 may still have got out by its SMS copy: the send-time check decides that one.
+      if (NOT_SENT.includes(firstStatus) && firstStatus !== "failed") { skip(`text 1 was ${firstStatus}`); continue; }
       if (contact?.lastInboundAt && new Date(contact.lastInboundAt) > plannedAt(sale, 1)) { skip("replied after text 1 (Maya keeps chatting)"); continue; }
     }
     if (limit > 0 && out.sendable.length >= limit) { skip("over --limit, left for a later run"); continue; }
@@ -230,7 +250,7 @@ async function run({ argv = process.argv.slice(2), clock = () => new Date(), ran
   for (const s of out.skipped) log(`  ${s.name}${s.phone ? ` ${masked(s.phone)}` : ""}: ${s.reason}`);
 
   if (!SEND) {
-    log(`\nDry run only. To queue these ${out.sendable.length} texts: node src/scripts/textWeekendSales.js --sale=${sale} --text=${text} --send`);
+    log(`\nDry run only. To queue these ${out.sendable.length} texts: node src/scripts/textWeekendSales.js --sale=${sale} --text=${text} --send (or --text=both)`);
     return out;
   }
   if (!out.sendable.length) { log("\nNothing to send."); return out; }
@@ -251,7 +271,7 @@ async function run({ argv = process.argv.slice(2), clock = () => new Date(), ran
           templateKey: templateKey(sale, text),
           batchId,
           propertyId: product._id,
-          ...(text === 2 ? { skipIfRepliedAfter: plannedAt(sale, 1) } : {}),
+          ...(text === 2 ? { skipIfRepliedAfter: plannedAt(sale, 1), afterKey: keyFor(sale, 1, s.phone) } : {}),
         },
         contactName: s.name,
         idempotencyKey: keyFor(sale, text, s.phone),
@@ -262,7 +282,7 @@ async function run({ argv = process.argv.slice(2), clock = () => new Date(), ran
         out.blocked.push({ name: s.name, messageId: String(message._id), reason });
         log(`  BLOCKED ${s.name}: ${reason}`);
       } else {
-        out.queued.push({ name: s.name, messageId: String(message._id) });
+        out.queued.push({ name: s.name, phone: s.phone, messageId: String(message._id) });
         log(`  queued  ${s.name}: message ${message._id}, goes out ${s.sendAt.toISOString()}`);
       }
     } catch (err) {

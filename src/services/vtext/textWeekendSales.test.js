@@ -100,14 +100,40 @@ test("text 2: only people whose text 1 went out and who have not replied; it car
   const firstTexts = new Map([
     [keyFor("sf", 1, "+14155550101"), "delivered"],
     [keyFor("sf", 1, "+13105550102"), "delivered"],
-    [keyFor("sf", 1, "+12135550103"), "failed"],
+    [keyFor("sf", 1, "+12135550103"), "blocked"],
   ]);
   const { deps, calls } = fakeDeps({ lookups: async () => ({ byPhone: contacts, sameKey: new Set(), firstTexts, threads: new Map() }) });
   const out = await go(deps, ["--sale=sf", "--text=2", "--send"]);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].to, "+14155550101");
   assert.equal(calls[0].origin.skipIfRepliedAfter.toISOString(), plannedAt("sf", 1).toISOString());
-  assert.deepEqual(out.skipped.map((s) => s.reason).sort(), ["replied after text 1 (Maya keeps chatting)", "text 1 was failed"]);
+  assert.equal(calls[0].origin.afterKey, keyFor("sf", 1, "+14155550101"));
+  assert.deepEqual(out.skipped.map((s) => s.reason).sort(), ["replied after text 1 (Maya keeps chatting)", "text 1 was blocked"]);
+});
+
+test("text 2: a failed text 1 is left to the send-time check (its SMS copy may have got out)", async () => {
+  const firstTexts = new Map(LEADS.map((l) => [keyFor("sf", 1, l.phone), "failed"]));
+  const { deps, calls } = fakeDeps({ lookups: async () => ({ byPhone: new Map(), sameKey: new Set(), firstTexts, threads: new Map() }) });
+  await go(deps, ["--sale=sf", "--text=2", "--send"]);
+  assert.equal(calls.length, 3);
+});
+
+test("--text=both: text 1 then text 2 for the same people, text 2 at its own time with both checks", async () => {
+  const { deps, calls } = fakeDeps();
+  const out = await go(deps, ["--sale=elpaso", "--text=both", "--send"]);
+  assert.equal(out.text1.queued.length, 3);
+  assert.equal(out.text2.queued.length, 3);
+  const second = calls.filter((c) => c.origin.templateKey === "weekend-elpaso-text2");
+  assert.equal(second.length, 3);
+  // Sun 9 AM MT is 8 AM for this 415 (California) number, so it waits for 9 AM there: the lead's own hours win.
+  assert.equal(second[0].scheduledFor.toISOString(), "2026-12-06T17:00:00.000Z");
+  assert.equal(second[0].origin.afterKey, "weekend-elpaso-text1-14155550101");
+  assert.match(second[1].body, /^¡Buenos días José!/);
+
+  const dry = fakeDeps();
+  const plan = await go(dry.deps, ["--sale=weho", "--text=both"]);
+  assert.equal(plan.text2.sendable.length, 3, "the dry run shows text 2 for everyone text 1 would reach");
+  assert.equal(dry.calls.length, 0);
 });
 
 test("opted out, bad numbers and repeats are skipped; an SMS thread stays on Twilio", async () => {
@@ -127,7 +153,7 @@ test("opted out, bad numbers and repeats are skipped; an SMS thread stays on Twi
 
 // ---- the send-time check (routeWorker), with a throwaway local Mongo; skipped when none is running ----
 
-test("routeWorker cancels a text 2 when the person replied after text 1", async (t) => {
+test("routeWorker cancels a text 2 when the person replied after text 1, or text 1 did not get out", async (t) => {
   const queues = require("../vtext/queue/queues");
   queues.getRouteQueue = () => ({ add: async () => ({}) });
   const VtextMessage = require("../../model/vtext/vtextMessageModel");
@@ -149,6 +175,31 @@ test("routeWorker cancels a text 2 when the person replied after text 1", async 
     const after = await VtextMessage.findById(msg._id);
     assert.equal(after.status, "cancelled");
     assert.match(after.statusHistory.at(-1).detail, /replied since the first text/);
+
+    // Text 1 failed and its SMS copy failed too: text 2 is cancelled.
+    const quiet = await VtextContact.create({ phoneE164: "+14155550198", phoneStatus: "valid", source: "admin" });
+    const first = await VtextMessage.create({ direction: "out", contactId: quiet._id, body: "Hi", status: "failed", idempotencyKey: "weekend-test-first" });
+    await VtextMessage.create({ direction: "out", contactId: quiet._id, body: "Hi", status: "failed", idempotencyKey: "weekend-test-first-sms", fallbackOf: first._id });
+    const second = await VtextMessage.create({
+      direction: "out", contactId: quiet._id, body: "Morning!", status: "queued", idempotencyKey: "weekend-test-2",
+      origin: { kind: "bulk", templateKey: "weekend-sf-text2", skipIfRepliedAfter: anchor, afterKey: "weekend-test-first" },
+    });
+    await processRouteJob({ data: { messageId: String(second._id) } });
+    const cancelled = await VtextMessage.findById(second._id);
+    assert.equal(cancelled.status, "cancelled");
+    assert.match(cancelled.statusHistory.at(-1).detail, /first text did not go out/);
+
+    // Text 1 failed on iMessage but its SMS copy was delivered: text 2 is not cancelled by this check.
+    const quiet2 = await VtextContact.create({ phoneE164: "+14155550197", phoneStatus: "valid", source: "admin" });
+    const first2 = await VtextMessage.create({ direction: "out", contactId: quiet2._id, body: "Hi", status: "failed", idempotencyKey: "weekend-test-first2" });
+    await VtextMessage.create({ direction: "out", contactId: quiet2._id, body: "Hi", status: "delivered", idempotencyKey: "weekend-test-first2-sms", fallbackOf: first2._id });
+    const third = await VtextMessage.create({
+      direction: "out", contactId: quiet2._id, body: "Morning!", status: "queued", idempotencyKey: "weekend-test-3",
+      origin: { kind: "bulk", templateKey: "weekend-sf-text2", skipIfRepliedAfter: anchor, afterKey: "weekend-test-first2" },
+    });
+    await processRouteJob({ data: { messageId: String(third._id) } });
+    const went = await VtextMessage.findById(third._id);
+    assert.notEqual(went.status, "cancelled");
   } finally {
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();

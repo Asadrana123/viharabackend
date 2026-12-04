@@ -35,6 +35,16 @@ function jitterMs(line, limits) {
   return min + Math.floor(Math.random() * (max - min));
 }
 
+const NOT_SENT = ["failed", "blocked", "cancelled"];
+
+/** Did the first text of a pair (by idempotencyKey) get out, by itself or by its SMS copy? */
+async function firstTextWentOut(key) {
+  const first = await VtextMessage.findOne({ idempotencyKey: key }).select("_id status").lean();
+  if (!first) return false;
+  if (!NOT_SENT.includes(first.status)) return true;
+  return Boolean(await VtextMessage.exists({ fallbackOf: first._id, status: { $nin: NOT_SENT } }));
+}
+
 async function processRouteJob(job) {
   const { messageId } = job.data;
   const message = await VtextMessage.findById(messageId);
@@ -72,6 +82,13 @@ async function processRouteJob(job) {
   if (repliedAfter && contact.lastInboundAt && new Date(contact.lastInboundAt) > new Date(repliedAfter)) {
     message.status = "cancelled";
     message.statusHistory.push({ status: "cancelled", detail: "they replied since the first text" });
+    await message.save();
+    return;
+  }
+  // ...and it only goes if the first text got out: by itself, or by its SMS copy.
+  if (message.origin?.afterKey && !(await firstTextWentOut(message.origin.afterKey))) {
+    message.status = "cancelled";
+    message.statusHistory.push({ status: "cancelled", detail: "the first text did not go out" });
     await message.save();
     return;
   }
