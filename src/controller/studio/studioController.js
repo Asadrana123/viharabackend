@@ -23,7 +23,7 @@ const { keyMatches, cleanBatch, cleanFeedback, undelivered } = require("../../se
 const { storage, cleanCut, uploadUrl, viewUrl, storedBytes, putObject } = require("../../services/studio/cutStorage");
 const { cleanProposals, decideProblem, canSee, cleanDecision, undeliveredDecisions } = require("../../services/studio/proposalService");
 const { cleanProblem, cleanReply, problemView } = require("../../services/studio/problemService");
-const { cleanProgress, areaCommand, finishCommand, stagingMakeCommand, stagingDecideCommand, finishData, providerCommand, priceCommand, photosCommand, undoCommand, cleanTrack, trackRightsCommand, musicCommand, mayaCommand, timelineCommand, chatMessage, cleanChats, layersCommand, reopenCommand, soundCommand, viewCommand, retryCommand, newRunId, cleanUpdates, cleanReady, actProblem, pickCommand, gateCommand, generateCommand, framesCommand, remakeCommand, clipCommand, buildCommand, cutCommand, cleanSlot, cleanModel, cleanStart, craftData, ideaCommand, craftCommand, hookCommand, voCommand, shotCommand, cleanImage } = require("../../services/studio/runService");
+const { cleanProgress, areaCommand, finishCommand, stagingMakeCommand, stagingDecideCommand, finishData, providerCommand, priceCommand, photosCommand, undoCommand, cleanTrack, trackRightsCommand, musicCommand, mayaCommand, timelineCommand, chatMessage, cleanChats, layersCommand, reopenCommand, soundCommand, viewCommand, retryCommand, newRunId, cleanUpdates, givenFields, cleanReady, actProblem, pickCommand, gateCommand, generateCommand, framesCommand, remakeCommand, clipCommand, buildCommand, cutCommand, cleanSlot, cleanModel, cleanStart, craftData, ideaCommand, craftCommand, hookCommand, voCommand, shotCommand, cleanImage } = require("../../services/studio/runService");
 
 const KEY = /^[a-z][a-z0-9-]{1,30}$/;
 
@@ -535,8 +535,8 @@ const pollRuns = catchAsyncError(async (req, res, next) => {
     const waiting = open.filter((c) => !QUIET_STEPS.has(c.type)).length;
     const { state, ...rest } = fields;
     // An empty list is news for "unchecked" (D-056) and "priceChange" (D-058): every photo is checked, or the new
-    // price is confirmed, so the panel goes away.
-    const given = Object.fromEntries(Object.entries(rest).filter(([k, v]) => (Array.isArray(v) ? v.length : v !== null) || k === "error" || k === "remakePrice" || k === "todo" || k === "unchecked" || (k === "priceChange" && Array.isArray(v))));
+    // price is confirmed, so the panel goes away. A null linesCheck closes the lines pop-up (givenFields).
+    const given = givenFields(rest);
     // Only a picture or clip decision still waiting shows the person something newer than this update (its
     // approve or reject is set at once); any other waiting step leaves the server's frames and clips as sent.
     // Before, any waiting step kept stale frames, so a storyboard could show nothing to approve.

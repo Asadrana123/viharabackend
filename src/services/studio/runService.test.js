@@ -1,8 +1,20 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { newRunId, cleanUpdate, cleanUpdates, cleanReady, actProblem, pickCommand, gateCommand, generateCommand, framesCommand, remakeCommand, clipCommand, buildCommand, cutCommand, soundCommand, reopenCommand, layersCommand, chatMessage, cleanChats, cleanSlot } = require("./runService");
+const { newRunId, cleanUpdate, cleanUpdates, givenFields, cleanReady, actProblem, pickCommand, gateCommand, generateCommand, framesCommand, remakeCommand, clipCommand, buildCommand, cutCommand, soundCommand, reopenCommand, layersCommand, chatMessage, cleanChats, cleanSlot } = require("./runService");
 
 const run = (over = {}) => ({ state: "concept-choice", requestedBy: "u1", requestedByName: "Dinesh", concepts: [{ id: "C1" }], hooks: [{ id: "H1" }], plan: { errors: [] }, ...over });
+
+test("a null linesCheck from the Creative OS clears the lines pop-up (Preetham, 2026-12-04)", () => {
+  const waiting = { lines: { setup: "A longer line" }, beats: [{ id: "setup", from: 6.9, to: 9 }], by: "Preetham", at: "2026-12-04T07:00:00.000Z" };
+  // Still waiting: kept.
+  assert.deepEqual(givenFields(cleanUpdate({ runId: "1793500000.000001", state: "gate-a", linesCheck: waiting }).fields).linesCheck, waiting);
+  // After Yes or No the Creative OS reports none waiting: the null is set, so the pop-up goes away.
+  const after = givenFields(cleanUpdate({ runId: "1793500000.000001", state: "gate-a" }).fields);
+  assert.ok("linesCheck" in after);
+  assert.equal(after.linesCheck, null);
+  // Other nulls still mean "not sent" and leave the run as it was.
+  assert.ok(!("timeline" in after));
+});
 
 test("a run id reads as the Creative OS's request id", () => {
   assert.match(newRunId(1793500000000), /^1793500000\.\d{6}$/);
