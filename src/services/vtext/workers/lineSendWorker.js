@@ -137,6 +137,21 @@ async function processSendJob(lineId, job) {
     }
     await message.save();
 
+    // A /deal text (code or notice) by iMessage: the buyer is waiting on the form, so a missing receipt is checked
+    // after 2 minutes, not at the 10-minute sweep (vtextSmsFallbackService.isDealSheetText). Never blocks the send.
+    if (message.status === "accepted" && line.channelType === smsFallback.IMESSAGE && smsFallback.isDealSheetText(message)) {
+      try {
+        const { getMaintenanceQueue } = require("../queue/queues");
+        await getMaintenanceQueue().add(
+          "deal-text-receipt-check",
+          { messageId: String(message._id) },
+          { jobId: `deal-text-receipt-${message._id}`, delay: smsFallback.dealTextUnconfirmedMin() * 60_000 }
+        );
+      } catch (e) {
+        console.error(`[vtext send] could not schedule the 2-minute receipt check for ${message._id} (the 10-minute sweep still covers it):`, e.message);
+      }
+    }
+
     line.health = line.health || {};
     line.health.lastSuccessAt = new Date();
     line.health.consecutiveFailures = 0;

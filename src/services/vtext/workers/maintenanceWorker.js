@@ -56,16 +56,25 @@ const UNCONFIRMED_MIN = () => Number(process.env.VTEXT_UNCONFIRMED_MIN || 10);
 const UNCONFIRMED_LOOKBACK_HOURS = () => Number(process.env.VTEXT_UNCONFIRMED_LOOKBACK_HOURS || 48);
 const NO_RECEIPT_CODE = "no-receipt";
 
-async function runUnconfirmedSendSweep() {
+/**
+ * @param {object} [opts]
+ * @param {string} [opts.messageId] - check only this text (the /deal 2-minute check, "deal-text-receipt-check"); its
+ *   job is delayed by the wait already, so no age filter beyond the lookback
+ * @param {number} [opts.minutes] - the wait named in the message and logs (default VTEXT_UNCONFIRMED_MIN, 10)
+ */
+async function runUnconfirmedSendSweep({ messageId, minutes = UNCONFIRMED_MIN() } = {}) {
   const channelTypes = listAdapters().filter((a) => a.capabilities?.confirmsEveryDelivery).map((a) => a.type);
   if (!channelTypes.length) return 0;
 
   const now = Date.now();
+  const lookback = new Date(now - UNCONFIRMED_LOOKBACK_HOURS() * 3_600_000);
   const candidates = await VtextMessage.find({
     direction: "out",
     status: "accepted",
     channelType: { $in: channelTypes },
-    updatedAt: { $lt: new Date(now - UNCONFIRMED_MIN() * 60_000), $gt: new Date(now - UNCONFIRMED_LOOKBACK_HOURS() * 3_600_000) },
+    ...(messageId
+      ? { _id: messageId, updatedAt: { $gt: lookback } }
+      : { updatedAt: { $lt: new Date(now - minutes * 60_000), $gt: lookback } }),
   }).select("_id conversationId lineId provider").lean();
 
   let marked = 0;
@@ -80,7 +89,7 @@ async function runUnconfirmedSendSweep() {
         $set: {
           status: "unknown",
           failedAt: new Date(),
-          error: { kind: "transient", code: NO_RECEIPT_CODE, message: `No delivery confirmation after ${UNCONFIRMED_MIN()} minutes` },
+          error: { kind: "transient", code: NO_RECEIPT_CODE, message: `No delivery confirmation after ${minutes} minutes` },
         },
         $push: { statusHistory: { status: "unknown", at: new Date(), detail: "no delivery receipt" } },
       }
@@ -104,7 +113,7 @@ async function runUnconfirmedSendSweep() {
       await reportTextProblem(c._id, { fallback });
     }
   }
-  if (marked > 0) console.warn(`[vtext stuck-sweep] ${marked} iMessage text(s) with no delivery receipt after ${UNCONFIRMED_MIN()}min -> marked "unknown"`);
+  if (marked > 0) console.warn(`[vtext stuck-sweep] ${marked} iMessage text(s) with no delivery receipt after ${minutes}min -> marked "unknown"`);
   return marked;
 }
 
@@ -511,6 +520,10 @@ const JOB_HANDLERS = {
   "bluebubbles-read-recheck": () => runReadRecheck(),
   "dead-line-check": () => runDeadLineCheck(),
   "needs-human-reminder": () => runNeedsHumanReminders(),
+  // One-off, not repeating: lineSendWorker adds it 2 minutes after a /deal text goes out by iMessage. Still no
+  // receipt then -> the same handling as the 10-minute sweep (ask the Mac, mark "unknown", SMS copy in auto mode).
+  "deal-text-receipt-check": (job) =>
+    runUnconfirmedSendSweep({ messageId: job?.data?.messageId, minutes: smsFallback.dealTextUnconfirmedMin() }),
 };
 
 async function processMaintenanceJob(job) {
