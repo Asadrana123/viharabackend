@@ -3,7 +3,7 @@
 // One-off, run by hand on the Render shell: text the Toorak leads (config/toorakForms.js) that never got
 // the automatic intro text, because they came in before it was switched on. They get the very same text as
 // the automatic one (services/vtext/firstLeadText.js, buyer text since 4 Dec 2026): "Hi {first name},
-// congratulations on your first step towards your next home! This is Maya from Vihara. Reply STOP to opt out."
+// congratulations on your first step toward your next home! This is Maya from Vihara. Reply STOP to opt out."
 //
 // Who is skipped (reason printed): test leads, disqualified leads, no first name, no valid US number, admin stopped contact, opted out, bad number, a second lead
 // with the same number, and any lead or number that already got an intro text (Toorak or not) or any other

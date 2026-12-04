@@ -21,7 +21,7 @@
 //   - if the iMessage is confirmed after all, a fallback that has not gone out yet is cancelled; one that already
 //     went out is flagged (fallback.duplicate) and alerted.
 //   - the consent switch, opt-outs, texting hours and a per-hour cap apply to the fallback like any other text.
-//     Except /deal texts (isDealSheetText): no texting-hours hold, and the no-receipt check after 2 minutes.
+//     Except /deal texts (isDealSheetText): no texting-hours hold, and the no-receipt check after 45 seconds (code) or 2 minutes.
 //
 // Everything is OFF until VTEXT_SMS_FALLBACK_ENABLED=true.
 const VtextMessage = require("../../model/vtext/vtextMessageModel");
@@ -48,14 +48,24 @@ const maxPerHour = () => Number(process.env.VTEXT_SMS_FALLBACK_MAX_PER_HOUR || 3
 /**
  * The /deal form's text (deal sheet notice or code, dealSheet/phoneCodeService.js): the buyer is waiting on the form
  * for it, and a code lasts 10 minutes. So its SMS copy is not held for texting hours (the text itself goes out at any
- * hour), and a missing receipt is checked after VTEXT_DEAL_TEXT_UNCONFIRMED_MIN (2) minutes, not the 10-minute sweep
+ * hour), and a missing receipt is checked after 45 seconds for a code text, 2 minutes for the notice, not the 10-minute sweep
  * (lineSendWorker.js schedules the check, maintenanceWorker.js runs it).
  */
 const isDealSheetText = (message) => /^deal-sheet-/.test(message?.origin?.templateKey || "");
-const dealTextUnconfirmedMin = () => {
-  const min = Number(process.env.VTEXT_DEAL_TEXT_UNCONFIRMED_MIN);
-  return Number.isFinite(min) && min > 0 ? min : 2;
+// The code text (Maya box ticked; English or Spanish). The form promises Maya calls within a minute, so its receipt is
+// checked sooner (Prajwal, 4 Dec 2026).
+const isDealCodeText = (message) => /^deal-sheet-code/.test(message?.origin?.templateKey || "");
+const positive = (value, fallback) => {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
 };
+/** Seconds to wait for a /deal text's receipt: VTEXT_DEAL_CODE_WAIT_SEC (45) for a code text, else VTEXT_DEAL_TEXT_UNCONFIRMED_MIN (2) minutes. */
+const dealTextWaitSec = (message) =>
+  isDealCodeText(message)
+    ? positive(process.env.VTEXT_DEAL_CODE_WAIT_SEC, 45)
+    : positive(process.env.VTEXT_DEAL_TEXT_UNCONFIRMED_MIN, 2) * 60;
+/** "45 seconds", "2 minutes": for the error text and logs. */
+const waitLabel = (sec) => (sec % 60 === 0 ? `${sec / 60} minutes` : `${sec} seconds`);
 
 /** Does this receipt/send error prove "the recipient is not on iMessage"? Only these mark the number SMS-only for 30 days. */
 const isExplicitIMessageFailure = (errorCode) => errorCode === "MESSAGE_SEND_ERROR" || iMessageCodes().includes(String(errorCode));
@@ -342,7 +352,9 @@ module.exports = {
   guardFallbackBeforeSend,
   checkGuards,
   isDealSheetText,
-  dealTextUnconfirmedMin,
+  isDealCodeText,
+  dealTextWaitSec,
+  waitLabel,
   IMESSAGE,
   SMS,
 };

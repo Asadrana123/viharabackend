@@ -36,7 +36,7 @@ test("uses the same text as the automatic Toorak intro (no catch-up wording)", a
   assert.equal(calls[0].body, renderIntro(toorak(), DAYTIME).text);
   assert.equal(
     calls[0].body,
-    "Hi Jane, congratulations on your first step towards your next home! This is Maya from Vihara. Reply STOP to opt out."
+    "Hi Jane, congratulations on your first step toward your next home! This is Maya from Vihara. Reply STOP to opt out."
   );
   assert.equal(calls[1].body, renderIntro(financing(), DAYTIME).text);
   assert.equal(calls[0].origin.templateKey, "toorak-intro");
