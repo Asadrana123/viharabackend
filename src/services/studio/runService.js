@@ -207,6 +207,18 @@ function cleanUpdates(list) {
   return list.map(cleanUpdate);
 }
 
+/**
+ * The fields of an update that a null or an empty list clears. Any other null means "not sent" and leaves the run as
+ * it was. linesCheck (Preetham, 2026-12-04): after his Yes or No the Creative OS reports no lines waiting, and that
+ * null was dropped, so the "Your line is longer than its card" pop-up came back after every click.
+ */
+const CLEARABLE = new Set(["error", "remakePrice", "todo", "unchecked", "linesCheck"]);
+
+/** What of an update's fields (state taken out) to set on the run. */
+function givenFields(rest) {
+  return Object.fromEntries(Object.entries(rest).filter(([k, v]) => (Array.isArray(v) ? v.length : v !== null) || CLEARABLE.has(k) || (k === "priceChange" && Array.isArray(v))));
+}
+
 function cleanReady(list) {
   if (!Array.isArray(list) || list.length > 500) throw new Error("Send the properties as a list.");
   return list.map((r) => {
@@ -1050,4 +1062,4 @@ function cleanProgress(list) {
   });
 }
 
-module.exports = { cleanProgress, cleanArea, areaCommand, AREA_STATES, cleanReuse, CTA_KINDS, cleanFinish, finishData, finishCommand, stagingMakeCommand, stagingDecideCommand, STORY_STYLES, OLLIE_PLACES, cleanStory, providerCommand, cleanClipProvider, priceCommand, BUYER_TYPES, AWARENESS_STAGES, cleanBuyer, photosCommand, PHOTO_CHOICES, undoCommand, UNDO_STATES, cleanTrack, trackRightsCommand, musicCommand, cleanMusic, mayaCommand, timelineCommand, cleanMaya, cleanTimeline, chatMessage, cleanChats, CHAT_TYPES, layersCommand, reopenCommand, REOPEN_FROM, soundCommand, CUT_LAYERS, viewCommand, retryCommand, cleanCraft, cleanStart, craftData, ideaCommand, craftCommand, hookCommand, voCommand, shotCommand, cleanImage, VIDEO_LIMIT_USD, CLAUDE_MODELS, cleanModel, generateCommand, framesCommand, remakeCommand, clipCommand, buildCommand, cutCommand, cleanSlot, newRunId, cleanUpdate, cleanUpdates, cleanReady, actProblem, pickCommand, gateCommand };
+module.exports = { cleanProgress, cleanArea, areaCommand, AREA_STATES, cleanReuse, CTA_KINDS, cleanFinish, finishData, finishCommand, stagingMakeCommand, stagingDecideCommand, STORY_STYLES, OLLIE_PLACES, cleanStory, providerCommand, cleanClipProvider, priceCommand, BUYER_TYPES, AWARENESS_STAGES, cleanBuyer, photosCommand, PHOTO_CHOICES, undoCommand, UNDO_STATES, cleanTrack, trackRightsCommand, musicCommand, cleanMusic, mayaCommand, timelineCommand, cleanMaya, cleanTimeline, chatMessage, cleanChats, CHAT_TYPES, layersCommand, reopenCommand, REOPEN_FROM, soundCommand, CUT_LAYERS, viewCommand, retryCommand, cleanCraft, cleanStart, craftData, ideaCommand, craftCommand, hookCommand, voCommand, shotCommand, cleanImage, VIDEO_LIMIT_USD, CLAUDE_MODELS, cleanModel, generateCommand, framesCommand, remakeCommand, clipCommand, buildCommand, cutCommand, cleanSlot, newRunId, cleanUpdate, cleanUpdates, givenFields, cleanReady, actProblem, pickCommand, gateCommand };
