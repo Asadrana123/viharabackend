@@ -66,6 +66,16 @@ async function processRouteJob(job) {
     return;
   }
 
+  // A second text of a pair (origin.skipIfRepliedAfter): they replied since the first, so Maya is chatting with
+  // them and this one is not sent. Checked here, at send time, because it is queued hours ahead.
+  const repliedAfter = message.origin?.skipIfRepliedAfter;
+  if (repliedAfter && contact.lastInboundAt && new Date(contact.lastInboundAt) > new Date(repliedAfter)) {
+    message.status = "cancelled";
+    message.statusHistory.push({ status: "cancelled", detail: "they replied since the first text" });
+    await message.save();
+    return;
+  }
+
   // Gate #2 — a STOP could have arrived between enqueue and now. Pass
   // contact.lastInboundAt as context so the conversational-reply exemption
   // (§6.3) can actually fire — found this missing entirely: without it, a

@@ -64,6 +64,9 @@ const vtextMessageSchema = new mongoose.Schema(
       // to point at the cause.
       templateKey: { type: String },
       batchId: { type: String },
+      // A scheduled text that only goes if the person has NOT replied since this time (a second text of a pair:
+      // someone who replied is in a chat with Maya instead). routeWorker cancels it at send time otherwise.
+      skipIfRepliedAfter: { type: Date },
       campaignId: { type: mongoose.Schema.Types.ObjectId },
       // The property this text is about; routeWorker copies it onto the conversation.
       propertyId: { type: mongoose.Schema.Types.ObjectId, ref: "productModel" },
