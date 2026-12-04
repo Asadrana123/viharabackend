@@ -1,7 +1,8 @@
 // The /deal form's text (deal sheet notice or code) goes iMessage first since 4 Dec 2026, Twilio SMS as the backup.
 // The buyer is waiting on the form and a code lasts 10 minutes, so:
 //   - it is routed like any other text (no channel pin): iMessage first;
-//   - sent by iMessage, a receipt check is scheduled for 2 minutes later (not the 10-minute sweep);
+//   - sent by iMessage, a receipt check is scheduled 45 seconds later for a code text, 2 minutes for the notice
+//     (not the 10-minute sweep);
 //   - that check, with no receipt, sends the SMS copy (auto mode);
 //   - the SMS copy is never held for texting hours, unlike other texts.
 // Uses a throwaway local Mongo database and fake queues and Mac; skipped when no local Mongo is running.
@@ -28,7 +29,8 @@ const { encryptCredentials } = require("../../utils/secretBox");
 const { selectLine } = require("./vtextRouter");
 const { processSendJob } = require("./workers/lineSendWorker");
 const { runUnconfirmedSendSweep } = require("./workers/maintenanceWorker");
-const { isDealSheetText, dealTextUnconfirmedMin, checkGuards } = require("./vtextSmsFallbackService");
+const { isDealSheetText, isDealCodeText, dealTextWaitSec, waitLabel, checkGuards } = require("./vtextSmsFallbackService");
+const { JOB_HANDLERS } = require("./workers/maintenanceWorker");
 const { getAdapter } = require("./channels/registry");
 const { getRedisClient, getSubscriberClient } = require("./queue/connection");
 
@@ -70,6 +72,7 @@ test.beforeEach(() => {
   process.env.VTEXT_SMS_FALLBACK_ENABLED = "true";
   process.env.VTEXT_SMS_FALLBACK_NO_RECEIPT_MODE = "auto";
   delete process.env.VTEXT_DEAL_TEXT_UNCONFIRMED_MIN;
+  delete process.env.VTEXT_DEAL_CODE_WAIT_SEC;
   routeJobs.length = 0;
   maintenanceJobs.length = 0;
 });
@@ -98,12 +101,26 @@ test("isDealSheetText: only the /deal texts (English and Spanish, code and notic
   assert.equal(isDealSheetText(null), false);
 });
 
-test("the /deal receipt wait is 2 minutes unless VTEXT_DEAL_TEXT_UNCONFIRMED_MIN says otherwise", () => {
-  assert.equal(dealTextUnconfirmedMin(), 2);
+test("the /deal receipt wait: 45 seconds for a code text, 2 minutes for the notice, both changeable", () => {
+  const code = { origin: { templateKey: "deal-sheet-code" } };
+  const codeEs = { origin: { templateKey: "deal-sheet-code-es" } };
+  const notice = { origin: { templateKey: "deal-sheet-notice" } };
+  assert.equal(isDealCodeText(code), true);
+  assert.equal(isDealCodeText(codeEs), true);
+  assert.equal(isDealCodeText(notice), false);
+  assert.equal(dealTextWaitSec(code), 45);
+  assert.equal(dealTextWaitSec(codeEs), 45);
+  assert.equal(dealTextWaitSec(notice), 120);
+  process.env.VTEXT_DEAL_CODE_WAIT_SEC = "30";
   process.env.VTEXT_DEAL_TEXT_UNCONFIRMED_MIN = "1";
-  assert.equal(dealTextUnconfirmedMin(), 1);
+  assert.equal(dealTextWaitSec(code), 30);
+  assert.equal(dealTextWaitSec(notice), 60);
+  process.env.VTEXT_DEAL_CODE_WAIT_SEC = "nonsense";
   process.env.VTEXT_DEAL_TEXT_UNCONFIRMED_MIN = "nonsense";
-  assert.equal(dealTextUnconfirmedMin(), 2);
+  assert.equal(dealTextWaitSec(code), 45);
+  assert.equal(dealTextWaitSec(notice), 120);
+  assert.equal(waitLabel(45), "45 seconds");
+  assert.equal(waitLabel(120), "2 minutes");
 });
 
 // ---- routing ----
@@ -118,9 +135,9 @@ test("routing: a /deal text with no channel pin tries the iMessage line first", 
   assert.equal(String(result.line?._id), String(imessageLine._id));
 });
 
-// ---- sending: the 2-minute check is scheduled ----
+// ---- sending: the 45-second / 2-minute check is scheduled ----
 
-test("send: a /deal text sent by iMessage schedules its receipt check 2 minutes later; other texts don't", async (t) => {
+test("send: a /deal code text by iMessage schedules its receipt check 45 seconds later, the notice 2 minutes; other texts none", async (t) => {
   if (!mongoUp) return t.skip("no local Mongo");
   const adapter = getAdapter(IMESSAGE);
   const realSend = adapter.send;
@@ -133,11 +150,17 @@ test("send: a /deal text sent by iMessage schedules its receipt check 2 minutes 
     assert.equal(maintenanceJobs.length, 1);
     assert.equal(maintenanceJobs[0].name, "deal-text-receipt-check");
     assert.equal(maintenanceJobs[0].data.messageId, String(deal._id));
-    assert.equal(maintenanceJobs[0].opts.delay, 2 * 60_000);
+    assert.equal(maintenanceJobs[0].opts.delay, 45_000);
+    assert.equal(maintenanceJobs[0].data.waitSec, 45);
+
+    const notice = await iMessageText(await newContact(), "deal-sheet-notice");
+    await processSendJob(imessageLine._id, { data: { messageId: String(notice._id), reservationDay: "2026-12-04" } });
+    assert.equal(maintenanceJobs.length, 2);
+    assert.equal(maintenanceJobs[1].opts.delay, 2 * 60_000);
 
     const other = await iMessageText(await newContact(), "form-intro-newDeals");
     await processSendJob(imessageLine._id, { data: { messageId: String(other._id), reservationDay: "2026-12-04" } });
-    assert.equal(maintenanceJobs.length, 1, "no early check for a normal form text");
+    assert.equal(maintenanceJobs.length, 2, "no early check for a normal form text");
   } finally {
     adapter.send = realSend;
   }
@@ -145,19 +168,20 @@ test("send: a /deal text sent by iMessage schedules its receipt check 2 minutes 
 
 // ---- the check itself ----
 
-test("check: still no receipt after 2 minutes, so the text is marked and its SMS copy goes", async (t) => {
+test("check: a code text still has no receipt after 45 seconds, so it is marked and its SMS copy goes", async (t) => {
   if (!mongoUp) return t.skip("no local Mongo");
   const adapter = getAdapter(IMESSAGE);
   const realFetch = adapter.fetchMessageStatus;
   adapter.fetchMessageStatus = async () => []; // the Mac has no news about it either
   try {
     const contact = await newContact();
-    const deal = await iMessageText(contact, "deal-sheet-code", { status: "accepted", provider: { messageId: "BB-DEAL-1" }, sentAt: new Date(Date.now() - 2 * 60_000) });
-    const marked = await runUnconfirmedSendSweep({ messageId: String(deal._id), minutes: 2 });
+    const deal = await iMessageText(contact, "deal-sheet-code", { status: "accepted", provider: { messageId: "BB-DEAL-1" }, sentAt: new Date(Date.now() - 45_000) });
+    // The real job handler, with the data lineSendWorker gives it.
+    const marked = await JOB_HANDLERS["deal-text-receipt-check"]({ data: { messageId: String(deal._id), waitSec: 45 } });
     assert.equal(marked, 1);
     const after = await VtextMessage.findById(deal._id);
     assert.equal(after.status, "unknown");
-    assert.match(after.error.message, /after 2 minutes/);
+    assert.match(after.error.message, /after 45 seconds/);
     const copy = await VtextMessage.findOne({ fallbackOf: deal._id });
     assert.ok(copy, "the SMS copy is queued");
     assert.equal(copy.body, CODE_TEXT, "same words, same code");

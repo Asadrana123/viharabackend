@@ -4,7 +4,7 @@
 // scripts/textFacebookFormLeads.js (one-off, by hand) and services/vtext/vtextFacebookIntroService.js
 // (automatic, on each new lead), so both agree on the text and on who is skipped.
 // The wording is the buyer first text every lead gets (services/vtext/firstLeadText.js, 4 Dec 2026):
-// "Hi {First_name}, congratulations on your first step towards your next home! This is Maya from Vihara.
+// "Hi {First_name}, congratulations on your first step toward your next home! This is Maya from Vihara.
 // Reply STOP to opt out."
 // Toorak leads (config/toorakForms.js) get the same text but keep their own template key, so the
 // Toorak checks and counts still tell them apart.

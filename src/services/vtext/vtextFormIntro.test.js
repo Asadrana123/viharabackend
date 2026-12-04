@@ -5,8 +5,8 @@ const { maybeSendFormIntroText, formTextEnabled } = require("./vtextFormIntroSer
 
 // ── Wording (senior's first texts, 4 Dec 2026: buyers, sellers, partners) ────
 
-const BUYER = "Hi Steve, congratulations on your first step towards your next home! This is Maya from Vihara. Reply STOP to opt out.";
-const SELLER = "Hi Steve, great first step towards selling your property! This is Maya from Vihara. Reply STOP to opt out.";
+const BUYER = "Hi Steve, congratulations on your first step toward your next home! This is Maya from Vihara. Reply STOP to opt out.";
+const SELLER = "Hi Steve, great first step toward selling your property! This is Maya from Vihara. Reply STOP to opt out.";
 const PARTNER = "Hi Steve, welcome to the Vihara Partner Program! This is Maya from Vihara. Reply STOP to opt out.";
 
 test("every buyer form sends the buyer first text; Sell and Partner get their own", () => {
@@ -16,10 +16,10 @@ test("every buyer form sends the buyer first text; Sell and Partner get their ow
   }
 });
 
-test("no safe first name: just \"Hi,\" (never an email name)", () => {
-  assert.equal(renderFormText("sell", { name: "steve@mail.com" }).text, "Hi, great first step towards selling your property! This is Maya from Vihara. Reply STOP to opt out.");
-  assert.equal(renderFormText("partner", {}).text, "Hi, welcome to the Vihara Partner Program! This is Maya from Vihara. Reply STOP to opt out.");
-  assert.equal(renderFormText("newDeals", {}).text, "Hi, congratulations on your first step towards your next home! This is Maya from Vihara. Reply STOP to opt out.");
+test("no safe first name: \"Hi there,\" (never an email name, never \"Hi ,\")", () => {
+  assert.equal(renderFormText("sell", { name: "steve@mail.com" }).text, "Hi there, great first step toward selling your property! This is Maya from Vihara. Reply STOP to opt out.");
+  assert.equal(renderFormText("partner", {}).text, "Hi there, welcome to the Vihara Partner Program! This is Maya from Vihara. Reply STOP to opt out.");
+  assert.equal(renderFormText("newDeals", {}).text, "Hi there, congratulations on your first step toward your next home! This is Maya from Vihara. Reply STOP to opt out.");
 });
 
 test("every first text names Vihara, has the STOP line and fits in one SMS", () => {

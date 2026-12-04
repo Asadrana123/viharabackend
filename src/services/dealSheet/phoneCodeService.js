@@ -9,7 +9,7 @@
 // It replaces the old /deal sign-up text (one text, not two) and goes to everyone who gives a number; opt-outs still
 // block it. Since 4 Dec 2026 (senior's ask) it goes like every other text: iMessage first, Twilio SMS as the backup.
 // Until then it went by Twilio SMS only. Because the buyer is waiting on the form, its SMS backup goes at any hour and
-// after 2 minutes with no receipt, not 10 (vtextSmsFallbackService.isDealSheetText).
+// with no receipt after 45 seconds for the code text (2 minutes for the notice), not 10 (vtextSmsFallbackService.dealTextWaitSec).
 // Code limits: it lasts 10 minutes and allows 5 tries; 3 sends per lead and 5 per number per day.
 const crypto = require("crypto");
 const PhoneCode = require("../../model/leads/phoneCodeModel");

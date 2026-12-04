@@ -1,7 +1,7 @@
 // services/vtext/formIntroTexts.js
 //
 // The first text each website form sends through Vtext (wording in firstLeadText.js, 4 Dec 2026). Every buyer form
-// sends the buyer text ("Hi {first name}, congratulations on your first step towards your next home! ..."), Sell
+// sends the buyer text ("Hi {first name}, congratulations on your first step toward your next home! ..."), Sell
 // sends the seller text and Partner Program the partner text.
 // The per-form entries stay so Slack, the logs and the once-per-number check can still tell the forms apart.
 //
@@ -19,7 +19,7 @@ const partnerText = (v) => firstLeadText(v.first_name, "partner");
 
 /**
  * One entry per form. `needs` lists the values the text can't go out without (none now: the text only
- * uses the first name, and starts "Hi, ..." without one).
+ * uses the first name, and starts "Hi there, ..." without one).
  * `label` is what Slack and the logs call the form. Each form's text goes to a number once, ever.
  */
 const FORM_TEXTS = {
