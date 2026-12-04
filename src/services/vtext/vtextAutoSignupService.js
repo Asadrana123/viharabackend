@@ -1,8 +1,8 @@
 // services/vtext/vtextAutoSignupService.js
 //
 // Automated signup text: when someone submits the property auction page form
-// with a quoted price, they get the standard first text (firstLeadText.js:
-// "Hi {name} - this is Maya from Vihara. Are you there?"), then the follow-ups.
+// with a quoted price, they get the standard buyer first text (firstLeadText.js:
+// "Hi {name}, congratulations on your first step towards your next home! ..."), then the follow-ups.
 // Until 10 Nov 2026 this repeated the price and said whether it was in range
 // of the starting bid (the "Signup text" templates, no longer read). Triggered from the signup (sendify-infra.md Phase 7, user-requested 2026-10-02).
 // Deliberately narrow in scope for now: property signups only, gated behind

@@ -1,7 +1,8 @@
 // services/vtext/formIntroTexts.js
 //
-// The first text each website form sends through Vtext. Every form now sends the same text
-// (firstLeadText.js, 10 Nov 2026): "Hi {first name} - this is Maya from Vihara. Are you there? Reply STOP to opt out."
+// The first text each website form sends through Vtext (wording in firstLeadText.js, 4 Dec 2026). Every buyer form
+// sends the buyer text ("Hi {first name}, congratulations on your first step towards your next home! ..."), Sell
+// sends the seller text and Partner Program the partner text.
 // The per-form entries stay so Slack, the logs and the once-per-number check can still tell the forms apart.
 //
 // Pure: no database, no sending. vtextFormIntroService.js decides whether to send and queues the text.
@@ -12,24 +13,26 @@ const { firstLeadText } = require("./firstLeadText");
 
 const CAL_LINK = "cal.com/vihara-ai-advisor";
 
-const text = (v) => firstLeadText(v.first_name);
+const text = (v) => firstLeadText(v.first_name, "buyer");
+const sellerText = (v) => firstLeadText(v.first_name, "seller");
+const partnerText = (v) => firstLeadText(v.first_name, "partner");
 
 /**
  * One entry per form. `needs` lists the values the text can't go out without (none now: the text only
- * uses the first name, and goes out as "Hi, this is Maya..." without one).
+ * uses the first name, and starts "Hi, ..." without one).
  * `label` is what Slack and the logs call the form. Each form's text goes to a number once, ever.
  */
 const FORM_TEXTS = {
   dealFinancing: { label: "/deal financing", needs: [], text },
   dealFinder: { label: "Deal Finder", needs: [], text },
   norcal: { label: "NorCal early access", needs: [], text },
-  partner: { label: "Partner Program", needs: [], text },
+  partner: { label: "Partner Program", needs: [], text: partnerText },
   newDeals: { label: "New Deals", needs: [], text },
   buyerList: { label: "Buyer List", needs: [], text },
   earlyAccess: { label: "Early Access", needs: [], text },
   landingPage: { label: "/lp landing page", needs: [], text },
   auctionRegistration: { label: "Auction registration", needs: [], text },
-  sell: { label: "Sell your property", needs: [], text },
+  sell: { label: "Sell your property", needs: [], text: sellerText },
 };
 
 const FORM_KEYS = Object.keys(FORM_TEXTS);

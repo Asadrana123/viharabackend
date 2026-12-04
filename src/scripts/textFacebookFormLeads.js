@@ -3,7 +3,8 @@
 // One-off, run by hand: send the Facebook / Instagram form leads (Admin ->
 // Leads -> "Facebook Forms") one intro text through Vtext:
 //
-//   Hi {First_name} - this is Maya from Vihara. Are you there? Reply STOP to opt out.
+//   Hi {First_name}, congratulations on your first step towards your next home! This is Maya from Vihara.
+//   Reply STOP to opt out.
 //
 // This script only QUEUES the texts (enqueueOutbound -> the Vtext route queue
 // in Redis). The Vtext workers running on the server pick them up and deliver
