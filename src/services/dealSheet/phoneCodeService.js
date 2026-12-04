@@ -16,6 +16,7 @@ const PhoneCode = require("../../model/leads/phoneCodeModel");
 const PropertyLead = require("../../model/leads/propertyLeadModel");
 const { enqueueOutbound } = require("../vtext/vtextMessageService");
 const { maskPhone } = require("../../utils/maskPii");
+const { isTestSignup } = require("../leads/testLeads");
 const { leadLanguage } = require("../../config/leadLanguage");
 const {
   CODE_TTL_MS,
@@ -46,7 +47,21 @@ function voiceOf(lead, language) {
   return { language: leadLanguage(language || lead?.language), firstName: first ? first.charAt(0).toUpperCase() + first.slice(1) : "" };
 }
 
+// Team test leads (testLeads.js, or marked in admin) get no text at all (Prajwal, 5 Dec 2026): the form only takes
+// US numbers, so a team member's Indian number becomes a stranger's +1 number. They still get the deal sheet email.
+async function isTestLead(lead, phone) {
+  if (lead?.isTest === true || lead?.isQaTest === true) return true;
+  if (isTestSignup({ email: lead?.email, phoneNormalized: phone || lead?.phoneNormalized })) return true;
+  if (!lead?._id) return false;
+  const saved = await PropertyLead.findById(lead._id).select("isTest isQaTest email").lean().catch(() => null);
+  return saved?.isTest === true || saved?.isQaTest === true || isTestSignup({ email: saved?.email });
+}
+
 async function sendText(lead, { phone, body, templateKey, propertyId }) {
+  if (await isTestLead(lead, phone)) {
+    console.log(`[deal-sheet text] ${templateKey} NOT sent for lead ${lead?._id}: team test lead`);
+    return { ok: false, reason: "test" };
+  }
   try {
     const { blocked, reason, message } = await enqueueOutbound({
       to: phone,

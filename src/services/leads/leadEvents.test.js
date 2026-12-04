@@ -46,3 +46,11 @@ test("applyLinkFor: the lead's loan link, else the first offered loan with a lin
   assert.strictEqual((await applyLinkFor({ needsFinancing: "no" }, product)).url, "");
   assert.strictEqual((await applyLinkFor({ needsFinancing: "yes" }, { ...product, financing: { enabled: false } })).url, "");
 });
+
+test("the /deal sign-up text is never sent to a team test lead", async () => {
+  const { sendSheetNotice } = require("../dealSheet/phoneCodeService");
+  for (const lead of [{ _id: undefined, isTest: true }, { email: "qa@vihara.ai" }, { email: "me+test@example.com" }]) {
+    const r = await sendSheetNotice({ fullName: "Test Buyer", ...lead }, { phone: "+17019236106", street: "960 Larrabee St" });
+    assert.deepStrictEqual(r, { ok: false, reason: "test" });
+  }
+});

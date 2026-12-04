@@ -91,7 +91,7 @@ function liveDeps() {
       return Product.findOne({ slug: SLUG }).select("slug productName auctionStartDate auctionEndDate startBid").lean();
     },
     async loadLeads({ fbFormIds }) {
-      const property = await PropertyLead.find({ propertySlug: SLUG, isQaTest: { $ne: true } })
+      const property = await PropertyLead.find({ propertySlug: SLUG, isQaTest: { $ne: true }, isTest: { $ne: true } })
         .select("fullName phone phoneNormalized email smsConsent createdAt")
         .sort({ createdAt: 1, _id: 1 })
         .lean();

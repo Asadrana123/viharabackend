@@ -138,3 +138,13 @@ test("never throws", async () => {
   assert.equal(r.queued, false);
   assert.match(r.reason, /db down/);
 });
+
+// Team tests get no text (Prajwal, 5 Dec 2026): their Indian numbers read as strangers' +1 numbers.
+test("team test leads (@vihara.ai, +test, isTest) are never texted", async () => {
+  for (const over of [{ email: "someone@vihara.ai" }, { email: "me+test@gmail.com" }, { isTest: true }]) {
+    let sent = 0;
+    const r = await maybeSendFormIntroText({ form: "partner", leadType: "partner", lead: lead(over), name: "T" }, deps({ enqueueOutbound: async () => { sent += 1; return { message: { _id: "m" } }; } }));
+    assert.strictEqual(r.reason, "team test lead");
+    assert.strictEqual(sent, 0);
+  }
+});

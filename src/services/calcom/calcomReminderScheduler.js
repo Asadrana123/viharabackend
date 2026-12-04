@@ -15,6 +15,8 @@ const cron = require("node-cron");
 const CalBooking = require("../../model/calcom/calBookingModel");
 const { enqueueOutbound } = require("../vtext/vtextMessageService");
 const { reminderText, isTooLate } = require("./calcomPayload");
+const PropertyLead = require("../../model/leads/propertyLeadModel");
+const { isTestSignup } = require("../leads/testLeads");
 
 const ENABLED = () => process.env.VTEXT_ENABLED === "true" && process.env.CALCOM_REMINDERS_ENABLED === "true";
 const BATCH = 50;
@@ -33,11 +35,25 @@ async function setReminder(bookingId, minutesBefore, fromStatus, fields) {
   return res.modifiedCount > 0;
 }
 
+/** A booking by a team test (services/leads/testLeads.js), or linked to a lead marked as one. */
+async function isTestBooking(booking) {
+  if (isTestSignup({ email: booking.attendee?.email, phoneNormalized: booking.phoneE164 })) return true;
+  const id = booking.leadRef?.leadId;
+  if (!id) return false;
+  const lead = await PropertyLead.findById(id).select("isTest isQaTest").lean().catch(() => null);
+  return lead?.isTest === true || lead?.isQaTest === true;
+}
+
 async function sendOne(booking, reminder, now, send) {
   const m = reminder.minutesBefore;
   if (isTooLate(booking.startTime, now)) {
     await setReminder(booking._id, m, "pending", { status: "skipped", reason: "too close to the call", doneAt: now });
     console.warn(`[calcom reminder] ${booking.uid} ${m}min skipped: too close to the call`);
+    return "skipped";
+  }
+  // Team tests get no texts (Prajwal, 5 Dec 2026): their numbers are often not US numbers, so a text reaches a stranger.
+  if (await isTestBooking(booking)) {
+    await setReminder(booking._id, m, "pending", { status: "skipped", reason: "team test lead", doneAt: now });
     return "skipped";
   }
   // Claim it, so an overlapping sweep (or a second server) can't send it too.

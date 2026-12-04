@@ -1,8 +1,9 @@
 // services/leads/testLeads.js
 //
 // Which /deal sign-ups are the team's own tests (Prajwal, 4 Dec 2026): any @vihara.ai address, any address with
-// "+test" in it, and the team's phone numbers below. They get the deal sheet email and texts (so the flow can be
-// checked), but no Maya call, Slack post, enrichment or Brevo contact, and the funnel leaves them out by default.
+// "+test" in it, and the team's phone numbers below. They get the deal sheet email (so the flow can be checked), but
+// no text of any kind (Prajwal, 5 Dec 2026: the form takes US numbers only, so a team member's Indian number becomes a
+// stranger's +1 number), no Maya call, Slack post, enrichment or Brevo contact, and the funnel leaves them out.
 // Admins can also mark or unmark a lead (PATCH /api/v1/admin/leads/:id/test).
 //
 // Team numbers: add them here (E.164, +1…), or in TEST_LEAD_PHONES (comma separated). Code first, because the

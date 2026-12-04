@@ -148,8 +148,8 @@ const propertyLeadSchema = new mongoose.Schema(
     // from admin lead lists and Buyer Match, and are deleted by QA cleanup.
     isQaTest: { type: Boolean, default: false },
     // A team test (services/leads/testLeads.js: @vihara.ai, "+test" addresses, the team's numbers, or the admin
-    // toggle). Unlike isQaTest it still gets the deal sheet email and texts, so the flow can be tested end to end, but
-    // no Maya call, Slack post, enrichment or Brevo contact, and the funnel leaves it out by default.
+    // toggle). Unlike isQaTest it still gets the deal sheet email, so the flow can be tested end to end, but no text
+    // (5 Dec 2026), Maya call, Slack post, enrichment or Brevo contact, and the funnel leaves it out by default.
     isTest: { type: Boolean, default: false },
 
     // ── /deal form: the private deal sheet (config/dealSheet.js, services/dealSheet/) ──────────────

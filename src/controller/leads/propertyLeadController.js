@@ -294,6 +294,8 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
       sheetUrl: sheetUrl(ids.token),
       cashOnly,
       ...(applyUrl && { applyUrl: applyPageUrl(lead.ref, "form") }),
+      // Team tests get no text, so no code: the form skips the code screen.
+      ...(lead.isTest && { textSkipped: true }),
     }),
     ...(lead.isQaTest && { qaTest: { suppressed: [...(consent === true ? ["call"] : []), "slack", "enrichment", "brevo", "vtext"] } }),
   });
@@ -303,7 +305,7 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
   // QA test leads stop here: no Slack post, paid enrichment, Brevo contact or text.
   if (lead.isQaTest) return;
 
-  // /deal: ONE short text to everyone who gave a number (it replaces the sign-up text): the deal sheet is in their
+  // /deal: ONE short text to everyone who gave a number (not team tests: phoneCodeService.sendText skips them) (it replaces the sign-up text): the deal sheet is in their
   // email, plus the 6-digit code when they ticked the Maya box. No link.
   if (isDeal) {
     const textTo = { phone: lead.phoneNormalized, street: property.street || property.productName, propertyId: property._id, language: lead.language };
@@ -311,7 +313,7 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
       .catch((e) => console.error(`[deal-sheet:${slug}] sign-up text failed:`, e.message));
   }
 
-  // Team tests: the deal sheet email and the text above, nothing that reaches an advisor, Maya or Brevo's lists.
+  // Team tests: the deal sheet email only (no text), nothing that reaches an advisor, Maya or Brevo's lists.
   if (lead.isTest) {
     if (isDeal) dealSheetService.onDealSignup(lead._id);
     console.log(`[property-lead:${slug}] team test lead ${lead._id}: no Slack, enrichment or Brevo contact`);

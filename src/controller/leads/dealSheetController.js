@@ -117,6 +117,8 @@ const sendPhoneCode = catchAsyncError(async (req, res, next) => {
   }
 
   const result = await sendCode(lead, { phone, street, existingLeadId });
+  // A team test lead: no text, so no code; the form goes to the result.
+  if (result.reason === "test") return res.json({ success: true, code: false });
   if (!result.ok) {
     const [message, status] = CODE_ERRORS[result.reason] || CODE_ERRORS.error;
     return next(new ErrorHandler(message, status));

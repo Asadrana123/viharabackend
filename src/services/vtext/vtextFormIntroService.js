@@ -18,6 +18,7 @@ const VtextMessage = require("../../model/vtext/vtextMessageModel");
 const { enqueueOutbound } = require("./vtextMessageService");
 const { toUsSmsNumber } = require("../../utils/usPhone");
 const { maskPhone } = require("../../utils/maskPii");
+const { isTestSignup } = require("../leads/testLeads");
 const { notifyVtextAlert } = require("../shared/slackService");
 const { nextTextingTime } = require("../../utils/textingHours");
 const { getSettings, isConsentRequired } = require("./vtextSettingsService");
@@ -92,6 +93,10 @@ async function maybeSendFormIntroText({ form, leadType, lead, name, values = {} 
   try {
     if (!formTextEnabled(form, deps.env)) return { queued: false, reason: "not turned on" };
     if (!lead) return await skip("no lead");
+    // Team tests get no texts (Prajwal, 5 Dec 2026): a team member's Indian number reads as a stranger's +1 number.
+    if (lead.isTest === true || lead.isQaTest === true || isTestSignup({ email: lead.email, phoneNormalized: lead.phoneNormalized })) {
+      return { queued: false, reason: "team test lead" };
+    }
     // Switch ON: the SMS tick is needed. Switch OFF: everyone (Vtext's gate still blocks opt-outs and bad numbers).
     if (lead.smsConsent !== true && (await consentRequired())) return await skip("did not tick the SMS box (consent check is ON)");
     const phone = toUsSmsNumber(rawPhone);
