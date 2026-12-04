@@ -73,6 +73,13 @@ const propertyLeadSchema = new mongoose.Schema(
     financingApplyUrl: { type: String, default: "" },
     financing_disclaimer_shown_at: { type: Date, default: null },
     financing_disclaimer_ack_at: { type: Date, default: null },
+    // vihara.ai/apply/<ref> (Prajwal, 4 Dec 2026): every visit, from the form, the email or the sheet, then a 302 to
+    // the loan's CURRENT application link. lead_events holds each click with its source.
+    financing_apply_clicks: { type: Number, default: 0 },
+    financing_apply_last_click_at: { type: Date, default: null },
+    // A second secret, only good for the "One last step" screen (POST /lead/:id/financing). A repeat sign-up (409)
+    // gets this one, never accessKey: anyone who knows a buyer's number could otherwise change their email.
+    applyKey: { type: String, default: "", select: false },
 
     // Buyer's quoted price (Quote Your Price funnel), in whole dollars. Set from
     // the client's slider (estimate +/- 30%, or fixed numbers for some properties;
@@ -140,6 +147,10 @@ const propertyLeadSchema = new mongoose.Schema(
     // never get calls, Slack posts, enrichment, Brevo sync or texts, are hidden
     // from admin lead lists and Buyer Match, and are deleted by QA cleanup.
     isQaTest: { type: Boolean, default: false },
+    // A team test (services/leads/testLeads.js: @vihara.ai, "+test" addresses, the team's numbers, or the admin
+    // toggle). Unlike isQaTest it still gets the deal sheet email and texts, so the flow can be tested end to end, but
+    // no Maya call, Slack post, enrichment or Brevo contact, and the funnel leaves it out by default.
+    isTest: { type: Boolean, default: false },
 
     // ── /deal form: the private deal sheet (config/dealSheet.js, services/dealSheet/) ──────────────
     // "deal" for sign-ups from the /deal form; "" for /auction/:slug and the finder.
@@ -178,6 +189,8 @@ const propertyLeadSchema = new mongoose.Schema(
       firstOpenedAt: { type: Date, default: null },
       lastOpenedAt: { type: Date, default: null },
       bookClicks: { type: Number, default: 0 }, // vihara.ai/b/<ref> visits
+      // Brevo message ids of every deal sheet email sent: the email webhook matches its events to the lead by them.
+      messageIds: { type: [String], default: [] },
     },
   },
   { timestamps: true }
@@ -185,6 +198,9 @@ const propertyLeadSchema = new mongoose.Schema(
 
 propertyLeadSchema.index({ ref: 1 }, { unique: true, sparse: true });
 propertyLeadSchema.index({ "dealSheet.token": 1 }, { unique: true, sparse: true });
+propertyLeadSchema.index({ "dealSheet.messageIds": 1 }, { sparse: true });
+// A repeat /deal sign-up is matched on email too (per property).
+propertyLeadSchema.index({ propertySlug: 1, email: 1 });
 // The 30-minute unverified-call sweep.
 propertyLeadSchema.index({ form: 1, signupCallAt: 1, phoneVerifiedAt: 1, createdAt: 1 });
 

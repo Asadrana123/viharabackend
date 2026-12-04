@@ -19,6 +19,7 @@ const { normalizeInternationalPhone } = require("../../utils/internationalPhone"
 const { notifyVtextAlert } = require("../shared/slackService");
 const { parseBooking, planReminders, isReminderEvent } = require("./calcomPayload");
 
+const { logLeadEvent, findDealLead } = require("../leads/leadEvents");
 const CREATE_EVENTS = new Set(["BOOKING_CREATED", "BOOKING_RESCHEDULED"]);
 const CANCEL_EVENTS = new Set(["BOOKING_CANCELLED", "BOOKING_REJECTED"]);
 
@@ -156,6 +157,29 @@ async function handleCancelled(b, { now }) {
   return { action: "cancelled-unknown" };
 }
 
+const CALL_EVENT = { BOOKING_CREATED: "call_booked", BOOKING_RESCHEDULED: "call_rescheduled", BOOKING_CANCELLED: "call_cancelled" };
+
+/**
+ * A booking → an event on the deal lead behind it: the metadata the /b/<ref> link adds (leadId, ref), else the
+ * attendee's email (their latest deal lead). Never throws.
+ */
+async function bookingLeadEvent(b, payload = {}) {
+  try {
+    const event = CALL_EVENT[b.event];
+    if (!event) return;
+    const md = payload?.metadata || {};
+    const lead = await findDealLead({ leadId: md.leadId, ref: md.ref, email: b.attendee?.email, propertySlug: md.slug || undefined });
+    if (!lead) return;
+    await logLeadEvent(lead, event, {
+      source: "calcom",
+      meta: { uid: b.uid, eventSlug: b.eventSlug, startTime: b.startTime ? b.startTime.toISOString() : undefined, matchedBy: md.leadId || md.ref ? "link" : "attendee" },
+      dedupKey: `calcom|${b.uid}|${b.event}|${b.startTime ? b.startTime.getTime() : ""}`,
+    });
+  } catch (err) {
+    console.error(`[calcom] lead event for ${b?.uid} failed:`, err.message);
+  }
+}
+
 /**
  * Processes one verified webhook body. Never throws (it runs after Cal.com already got its 200).
  * @param {object} body - { triggerEvent, payload }
@@ -167,6 +191,8 @@ async function handleCalWebhook(body, deps = {}) {
   try {
     const b = parseBooking(body);
     if (!b || !b.uid) return { action: "ignored" };
+    // The /deal funnel: every booking, rescheduling or cancellation tied to a deal lead (any event type).
+    await bookingLeadEvent(b, body?.payload);
     if (!isReminderEvent(b.eventSlug, deps.events)) {
       console.log(`[calcom] ${b.event} ${b.uid}: event "${b.eventSlug || "?"}" gets no reminders, ignored`);
       return { action: "ignored-event" };

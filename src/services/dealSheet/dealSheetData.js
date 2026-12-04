@@ -6,7 +6,8 @@
 // market value = investmentData.valuation.ViharaValue, rent = investmentData.rental.estimatedMonthlyRent.
 const { DateTime } = require("luxon");
 const { resolvePropertyTimezone } = require("../../utils/resolveTimezone");
-const { advisorFor, isCashOnly, sheetUrl, bookKey, PREAPPROVAL_URL } = require("../../config/dealSheet");
+const { advisorFor, isCashOnly, sheetUrl, bookKey, applyUrl, applyShort, pdfUrl } = require("../../config/dealSheet");
+const { LOAN_LABELS, LOAN_LABELS_ES } = require("../../config/financing");
 const { getSiteUrl, listingPageUrl } = require("../../config/siteUrls");
 const { esDate, esTime, saleStart } = require("../../config/leadLanguage");
 
@@ -69,16 +70,51 @@ function answersOf(lead) {
     pay: financing ? "loan" : "cash",
     loanType: financing ? lead.loanType || "" : undefined,
     downPayment: financing ? DOWN[lead.downPayment] || "" : undefined,
-    preApproved: financing ? (lead.preApproved === true ? "yes" : "no") : undefined,
+    // "" when the form didn't ask (a loan with a lender application: the lender asks it).
+    preApproved: financing ? (lead.preApproved === true ? "yes" : lead.preApproved === false ? "no" : "") : undefined,
     offerPrice: pos(lead.quotePrice),
     timeline: lead.timeline || "",
   };
 }
 
-/** `window.DEAL_SHEET` for this lead. */
-function buildSheetData(lead, product) {
+/** The loan's buyer-facing name, lower case ("home loan" / "préstamo hipotecario"); "" when there's none. */
+function loanNameOf(lead, language = "en") {
+  if (lead.loanType === "other") return String(lead.loanTypeOther || "").toLowerCase();
+  const name = (language === "es" ? LOAN_LABELS_ES : LOAN_LABELS)[lead.loanType] || "";
+  // Keep "FHA", "VA" and "DSCR" in capitals.
+  return name.replace(/^\S+/, (w) => (/^[A-Z]{2,}$/.test(w) ? w : w.toLowerCase()));
+}
+
+// The lead with the loan its application link is for, when the form didn't ask which loan.
+const withLoan = (lead, sheet) => (lead.loanType ? lead : { ...lead, loanType: sheet?.financing?.loanType || "" });
+
+/**
+ * The sheet's financing card (Prajwal, 4 Dec 2026): only for financing leads whose loan has a lender application.
+ * The link is ours (vihara.ai/apply/<ref>), so it keeps working if the lender's link changes. Never a lender's name.
+ */
+function financingBlock(lead, { hasApplyLink, loanType, disclaimer }) {
+  if (lead.needsFinancing !== "yes" || !hasApplyLink || !lead.ref) return null;
+  // No loan question on the form (WeHo): the loan the link belongs to (applyLinkFor's first loan with a link).
+  const type = lead.loanType || loanType || "";
+  return {
+    applyUrl: applyUrl(lead.ref, "sheet"),
+    applyShort: applyShort(lead.ref),
+    loanType: type,
+    loanName: loanNameOf({ ...lead, loanType: type }) || "loan",
+    preApproved: lead.preApproved === true ? true : lead.preApproved === false ? false : null,
+    disclaimer: disclaimer || "", // the short version, editable (Manage Listings → Financing → Disclaimer wording)
+  };
+}
+
+/**
+ * `window.DEAL_SHEET` for this lead. hasApplyLink / loanType: their loan has a lender application, and which loan
+ * (financingService.applyLinkFor); disclaimer: the short financing disclaimer for the card.
+ */
+function buildSheetData(lead, product, { hasApplyLink = false, loanType = "", disclaimer = "" } = {}) {
   const { firstName, lastName } = splitName(lead.fullName);
   return {
+    financing: financingBlock(lead, { hasApplyLink, loanType, disclaimer }),
+    pdfUrl: lead.dealSheet?.token ? pdfUrl(lead.dealSheet.token, "web") : "",
     ref: lead.ref,
     bookKey: bookKey(lead.dealSheet?.token),
     signedUpAt: new Date(lead.createdAt || Date.now()).toISOString(),
@@ -137,7 +173,6 @@ function saleTimeLabel(deal) {
   return `${dt.toFormat("cccc, LLL d, h:mm a ZZZZ")}${zone ? ` (${zone})` : ""}`;
 }
 
-const LOAN_NAME = { residential: "home loan", fha: "FHA loan", va: "VA loan", dscr: "rental loan (DSCR)", fix_flip: "fix-and-flip loan" };
 
 /** The sheet's headline number and its words, at their price (same maths as hookLine). */
 function headline(sheet) {
@@ -179,6 +214,8 @@ function emailParams(sheet, lead) {
     AUCTION_DATE: sale ? sale.toFormat("cccc, LLLL d") : undefined,
     AUCTION_TIME: sale ? sale.toFormat("h:mm a ZZZZ") : undefined,
     SHEET_URL: sheetUrl(lead.dealSheet.token),
+    // The tracked download (vihara.ai/s/<token>/pdf?src=email); the attachment stays as a backup.
+    PDF_URL: pdfUrl(lead.dealSheet.token, "email"),
     REF: lead.ref,
     CALL_OFFER: now ? true : undefined,
     // The key rides in the path (ref.key), so the link has no "?" and /b/ can still fill in name and email.
@@ -192,11 +229,14 @@ function emailParams(sheet, lead) {
     STARTING_BID: fmt(d.startingBid),
     MARKET_VALUE: fmt(d.marketEstimate),
     PROOF_OF_FUNDS: a.pay === "cash" ? fmt(price) : undefined,
-    // Financing buyers' step 2 (Prajwal, 21 Nov 2026): the loan type only, never a lender. PRE_APPROVED is a real
-    // true (left out when not). PREAPPROVAL_URL only for buyers not yet pre-approved, once the link is configured.
-    LOAN_TYPE: a.pay === "cash" ? undefined : LOAN_NAME[a.loanType] || "loan",
+    // Financing buyers (Prajwal, 21 Nov and 4 Dec 2026): the loan type only, never a lender. PRE_APPROVED is a real
+    // true (left out when not). PREAPPROVAL_URL / APPLY_URL (same value) only when their loan has a lender
+    // application, through vihara.ai/apply/<ref>; without one the template says "reply and we'll connect you".
+    FINANCING: a.pay === "cash" ? undefined : "yes",
+    LOAN_TYPE: a.pay === "cash" ? undefined : loanNameOf(withLoan(lead, sheet)) || "loan",
     PRE_APPROVED: a.pay !== "cash" && a.preApproved === "yes" ? true : undefined,
-    PREAPPROVAL_URL: a.pay !== "cash" && a.preApproved !== "yes" && PREAPPROVAL_URL ? PREAPPROVAL_URL : undefined,
+    PREAPPROVAL_URL: sheet.financing ? applyUrl(lead.ref, "email") : undefined,
+    APPLY_URL: sheet.financing ? applyUrl(lead.ref, "email") : undefined,
     FIGURES_DATE: DateTime.fromISO(sheet.signedUpAt, { zone: d.timezone }).toFormat("LLLL d, yyyy"),
   };
 }
@@ -232,6 +272,7 @@ function emailParamsEs(sheet, lead) {
   const figures = DateTime.fromISO(sheet.signedUpAt, { zone: d.timezone });
   return {
     ...en,
+    LOAN_TYPE: en.LOAN_TYPE ? loanNameOf(withLoan(lead, sheet), "es") || "préstamo" : undefined,
     AUCTION_DATE: sale ? esDate(sale) : undefined,
     AUCTION_TIME: sale ? esTime(sale) : undefined,
     CALL_HOLD_DATE: holdDt ? esDate(holdDt) : undefined,
@@ -241,4 +282,4 @@ function emailParamsEs(sheet, lead) {
   };
 }
 
-module.exports = { buildSheetData, dealFields, hookLine, bookByLabel, bookByDate, saleTimeLabel, emailParams, emailParamsEs, splitName };
+module.exports = { buildSheetData, loanNameOf, dealFields, hookLine, bookByLabel, bookByDate, saleTimeLabel, emailParams, emailParamsEs, splitName };

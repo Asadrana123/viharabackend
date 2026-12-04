@@ -243,6 +243,7 @@ async function sweepDueCalls() {
       nextCallAt: { $ne: null, $lte: now },
       callingStopped: { $ne: true },
       isQaTest: { $ne: true }, // QA agent test leads are never dialed
+      isTest: { $ne: true }, // nor team test leads (services/leads/testLeads.js)
     })
       .sort({ nextCallAt: 1 })
       .limit(SWEEP_BATCH)

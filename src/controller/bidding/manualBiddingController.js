@@ -8,6 +8,7 @@ const AutoBidding = require("../../model/bidding/autoBiddingModel");
 const User = require("../../model/users/userModel");
 const BidsManager = require("../../utils/bidsManager");
 const mongoose = require('mongoose');
+const { trackBid } = require("../../services/leads/leadEvents");
 const withTimeout = require('../../utils/queryTimeoutWrapper');
 const AuctionRound = require("../../model/bidding/auctionRoundModel");
 const { currentRoundFilter } = require("../../services/bidding/auctionRoundService");
@@ -141,6 +142,7 @@ exports.createManualBid = catchAsyncError(
       );
 
       await session.commitTransaction();
+      trackBid(auction, registration, { amount: newBid.amount, bidId: newBid._id });
 
       return res.status(201).json({
         success: true,

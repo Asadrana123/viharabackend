@@ -7,6 +7,7 @@ const User = require('../model/users/userModel');
 const ManualBid = require('../model/bidding/manualBiddingModel');
 const BidsManager = require('../utils/bidsManager');
 const mongoose = require('mongoose');
+const { trackBid } = require('../services/leads/leadEvents');
 const sendEmail = require('../utils/sendEmail');
 const getOutbidEmailTemplate = require('../htmlPages/bidding/outbidEmail');
 const getAuctionWonEmailTemplate = require('../htmlPages/bidding/auctionWonEmail');
@@ -596,6 +597,7 @@ function registerSocketHandlers(socket) {
       transactionCommitted = true;
 
       callback({ success: true, bidId: newManualBid._id, amount: bidAmount });
+      trackBid(auction, socket.user, { amount: bidAmount, bidId: newManualBid._id });
 
       const newBid = {
         currentBid: bidAmount,

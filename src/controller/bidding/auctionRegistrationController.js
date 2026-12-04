@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const AuctionRegistration = require("../../model/bidding/auctionRegistration");
+const { track, findDealLead } = require("../../services/leads/leadEvents");
 const AutoBidding = require("../../model/bidding/autoBiddingModel");
 const PropertyEmailLead = require("../../model/email/propertyEmailLeadModel");
 const { LEAD_TYPES } = require("../../model/leads/leadNoteModel");
@@ -111,6 +112,22 @@ const stopVtextFollowUps = ({ auctionId, mobilePhone, email }) =>
   endFollowUpsForRegistration({ auctionId, mobilePhone, email }).catch((err) =>
     console.error("[vtext] stopping follow-ups after registration failed:", err.message)
   );
+
+// The /deal funnel (lead_events): a registration, or its approval, as an event on the buyer's deal lead for this
+// property, found by the deal ref the website remembered (dealRef: its 30-day ref cookie), else by email. Never throws.
+function registrationLeadEvent(auction, registration, body = {}, event = "registered") {
+  if (!auction?.slug || !registration) return;
+  findDealLead({ ref: body.dealRef, email: registration.email, propertySlug: auction.slug })
+    .then((lead) => {
+      if (!lead) return;
+      const meta = { registrationId: String(registration._id) };
+      track(lead, event, { source: event === "registered" ? "web" : "admin", meta, dedupKey: `${event}|${registration._id}` });
+      if (event === "registered" && registration.status === "approved") {
+        track(lead, "approved_to_bid", { source: "system", meta, dedupKey: `approved_to_bid|${registration._id}` });
+      }
+    })
+    .catch((e) => console.error("[lead-events] registration not matched:", e.message));
+}
 
 exports.submitAuctionRegistration = catchAsyncError(
   async (req, res, next) => {
@@ -267,6 +284,7 @@ exports.submitAuctionRegistration = catchAsyncError(
     });
 
     stopVtextFollowUps({ auctionId, mobilePhone, email });
+    registrationLeadEvent(auction, registration, req.body);
 
     // Vtext's "registered to bid" text: new registrations only, only with the SMS box ticked. Never throws.
     maybeSendFormIntroText({
@@ -527,6 +545,7 @@ exports.updateRegistrationStatus = catchAsyncError(
     // rejection. Replaces the old approval email for this property.
     if (isSequenceOn(auction)) {
       onVerificationChange({ property: auction, registration, status });
+      if (status === "approved") registrationLeadEvent(auction, registration, {}, "approved_to_bid");
     } else try {
       if (status === "approved") {
         const emailContent = createRegistrationApprovedEmail(

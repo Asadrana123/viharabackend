@@ -25,7 +25,13 @@ const { sendSheetNotice } = require("../../services/dealSheet/phoneCodeService")
 const { placeDealSignupCall } = require("../../services/dealSheet/dealSignupCall");
 const dealSheetService = require("../../services/dealSheet/dealSheetService");
 const { bookByDate, dealFields } = require("../../services/dealSheet/dealSheetData");
-const { sheetUrl, bookKey, STRATEGY_CALL_URL, WALKTHROUGH_URL } = require("../../config/dealSheet");
+const { sheetUrl, bookKey, applyUrl, pdfUrl, STRATEGY_CALL_URL, WALKTHROUGH_URL } = require("../../config/dealSheet");
+const { applyLinkFor } = require("../../services/property/financingService");
+const { track } = require("../../services/leads/leadEvents");
+const { getSiteUrl } = require("../../config/siteUrls");
+
+// ?src= on tracked links: where the click came from.
+const srcOf = (req, allowed) => (allowed.includes(String(req.query.src || "")) ? String(req.query.src) : "");
 
 const NOT_FOUND = "We couldn't find that deal sheet.";
 
@@ -167,11 +173,18 @@ const changeEmail = catchAsyncError(async (req, res, next) => {
  * POST /lead/:id/financing — the "One last step" screen of a financing buyer whose loan has an application link.
  * step "shown": the screen and its disclaimer are on screen (financing_disclaimer_shown_at, first time only).
  * step "continue": they tapped "Continue to pre-approval" (financing_disclaimer_ack_at, first time only).
- * Answers { url }: the application, so the button still works if the page lost it.
+ * Takes the sign-up's key, or the financingKey a repeat sign-up (409) got. Answers { url }: vihara.ai/apply/<ref>
+ * ?src=form, which logs the click and sends them on to the loan's current application.
  */
 const financingStep = catchAsyncError(async (req, res, next) => {
-  const lead = await leadWithKey(req);
-  if (!lead || !lead.financingApplyUrl) return next(new ErrorHandler(NOT_FOUND, 404));
+  const { id } = req.params;
+  const found = mongoose.isValidObjectId(id) ? await PropertyLead.findById(id).select("+accessKey +applyKey").lean() : null;
+  const keyOk = found && found.form === "deal" && (sameSecret(req.body?.key, found.accessKey) || sameSecret(req.body?.key, found.applyKey));
+  const lead = keyOk ? found : null;
+  if (!lead || lead.needsFinancing !== "yes" || !lead.ref) return next(new ErrorHandler(NOT_FOUND, 404));
+  const product = await productModel.findOne({ slug: lead.propertySlug }).select("_id financing").lean();
+  const { url } = await applyLinkFor(lead, product);
+  if (!url) return next(new ErrorHandler(NOT_FOUND, 404));
   const field = { shown: "financing_disclaimer_shown_at", continue: "financing_disclaimer_ack_at" }[req.body?.step];
   if (!field) return next(new ErrorHandler("step must be shown or continue", 400));
   const now = new Date();
@@ -179,7 +192,30 @@ const financingStep = catchAsyncError(async (req, res, next) => {
   // Tapping the button means the screen was shown, even if the "shown" call was lost.
   if (field === "financing_disclaimer_ack_at" && !lead.financing_disclaimer_shown_at) $set.financing_disclaimer_shown_at = now;
   if (!lead[field]) await PropertyLead.updateOne({ _id: lead._id }, { $set });
-  res.json({ success: true, url: lead.financingApplyUrl });
+  if (field === "financing_disclaimer_shown_at") track(lead, "apply_shown", { source: "form" });
+  res.json({ success: true, url: applyUrl(lead.ref, "form") });
+});
+
+/**
+ * GET /deal-sheet/apply/:ref?src=form|email|sheet — where vihara.ai/apply/<ref> sends the buyer: the CURRENT
+ * Application link of their loan (Manage Listings → Financing), so every email and PDF already sent follows a
+ * changed link or partner. Logs the click. No link any more (removed, financing off, a cash lead, an unknown ref):
+ * the deal page, with no error. Answers { url } (the website does the 302).
+ */
+const getApplyLink = catchAsyncError(async (req, res) => {
+  const ref = String(req.params.ref || "").toUpperCase();
+  const lead = /^VH-[A-Z0-9]{4}$/.test(ref) ? await PropertyLead.findOne({ ref }).lean() : null;
+  const dealPage = (slug) => `${getSiteUrl()}/deal${slug ? `?property=${encodeURIComponent(slug)}` : ""}`;
+  if (!lead) return res.json({ success: true, url: dealPage("") });
+  const product = await productModel.findOne({ slug: lead.propertySlug }).select("_id slug financing").lean();
+  const { url } = await applyLinkFor(lead, product);
+  if (!url) return res.json({ success: true, url: dealPage(lead.propertySlug) });
+  const src = srcOf(req, ["form", "email", "sheet"]) || "web";
+  const now = new Date();
+  await PropertyLead.updateOne({ _id: lead._id }, { $inc: { financing_apply_clicks: 1 }, $set: { financing_apply_last_click_at: now } });
+  track(lead, "apply_clicked", { source: src, meta: { src } });
+  res.set("Cache-Control", "no-store");
+  res.json({ success: true, url });
 });
 
 /** GET /deal-sheet/:token — the sheet's data for vihara.ai/s/<token>. Counts the open. */
@@ -197,9 +233,11 @@ const getDealSheet = catchAsyncError(async (req, res, next) => {
 
   const found = await dealSheetService.sheetFor(lead);
   if (!found) return next(new ErrorHandler(NOT_FOUND, 404));
+  track(lead, "sheet_viewed", { source: "web" });
   res.set("Cache-Control", "no-store");
-  // Download PDF goes through vihara.ai/s/<token>/pdf (Cloudinary won't deliver PDFs directly).
-  res.json({ success: true, sheet: found.sheet, pdfUrl: lead.dealSheet.pdfUrl ? `${sheetUrl(token)}/pdf` : "" });
+  // Download PDF goes through vihara.ai/s/<token>/pdf?src=web (Cloudinary won't deliver PDFs directly; the visit is
+  // counted as a download).
+  res.json({ success: true, sheet: found.sheet, pdfUrl: lead.dealSheet.pdfUrl ? pdfUrl(token, "web") : "" });
 });
 
 /** GET /deal-sheet/:token/pdf — the latest PDF's bytes, for vihara.ai/s/<token>/pdf. */
@@ -209,6 +247,8 @@ const getDealSheetPdf = catchAsyncError(async (req, res, next) => {
   const lead = await PropertyLead.findOne({ "dealSheet.token": token }).lean();
   const pdf = lead && (await dealSheetService.latestPdf(lead));
   if (!pdf) return next(new ErrorHandler(NOT_FOUND, 404));
+  const src = srcOf(req, ["email", "sheet", "web"]) || "web";
+  track(lead, "pdf_downloaded", { source: src === "web" ? "web" : src, meta: { src } });
   const street = (await streetOf(lead.propertySlug)).replace(/[^A-Za-z0-9 .-]/g, "");
   res.set({
     "Content-Type": "application/pdf",
@@ -253,4 +293,4 @@ const getBookingLink = catchAsyncError(async (req, res) => {
   res.json({ success: true, url: `${late ? WALKTHROUGH_URL : STRATEGY_CALL_URL}?${q}` });
 });
 
-module.exports = { sendPhoneCode, verifyPhoneCode, skipPhoneCode, changeEmail, financingStep, getDealSheet, getDealSheetPdf, getBookingLink };
+module.exports = { sendPhoneCode, verifyPhoneCode, skipPhoneCode, changeEmail, financingStep, getDealSheet, getDealSheetPdf, getBookingLink, getApplyLink };

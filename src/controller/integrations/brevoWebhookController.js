@@ -3,6 +3,7 @@ const catchAsyncError = require("../../middleware/catchAsyncError");
 const { safeEqual } = require("../../utils/safeEqual");
 const { ingestBrevoEvents } = require("../../services/integrations/emailEventsService");
 const { handleDeliverabilityEvents } = require("../../services/propertyEmail/propertyEmailService");
+const { recordDealEmailEvents } = require("../../services/leads/emailLeadEvents");
 
 // Brevo does NOT sign its webhooks, so the endpoint URL is the security boundary.
 // We add a shared-secret check: the token must arrive either as ?token=... or an
@@ -37,6 +38,8 @@ const handleEmailWebhook = catchAsyncError(async (req, res) => {
   // Hard bounce / spam complaint / unsubscribe → close that contact's
   // property email lead records (never throws).
   await handleDeliverabilityEvents(req.body);
+  // Deal sheet emails → events on the /deal lead (the funnel). Never throws.
+  await recordDealEmailEvents(req.body);
   return res.status(200).json({ success: true, ...result });
 });
 

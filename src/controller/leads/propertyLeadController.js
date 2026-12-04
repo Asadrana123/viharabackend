@@ -27,9 +27,12 @@ const {
   touchesFrom, trackingFrom, needsFinancingFrom, needsFinancingLabel, downPaymentFrom,
   preApprovedFrom, loanLine, loanTypeBrevo, advisorFlags,
 } = require("../../services/leads/buyBox");
-const { leadLoan } = require("../../services/property/financingService");
+const { leadLoan, applyLinkFor } = require("../../services/property/financingService");
+const { track } = require("../../services/leads/leadEvents");
+const { isTestSignup } = require("../../services/leads/testLeads");
+const crypto = require("crypto");
 const { maskPhone } = require("../../utils/maskPii");
-const { TIMELINES, PURPOSES, isCashOnly, sheetUrl, bookUrl } = require("../../config/dealSheet");
+const { TIMELINES, PURPOSES, isCashOnly, sheetUrl, bookUrl, applyUrl: applyPageUrl } = require("../../config/dealSheet");
 const dealSheetService = require("../../services/dealSheet/dealSheetService");
 const { sendCode, sendSheetNotice } = require("../../services/dealSheet/phoneCodeService");
 const { leadLanguage, isSpanish } = require("../../config/leadLanguage");
@@ -63,6 +66,51 @@ async function resolveLandingProperty(slug, next) {
     return null;
   }
   return product;
+}
+
+/**
+ * A /deal sign-up from someone who already has this deal's lead (same number or same email): 409, as before, now with
+ * what the form needs to send a financing buyer to the lender (Prajwal, 4 Dec 2026):
+ *   { alreadyRequested, leadId, ref, financingKey, applyUrl? }
+ * financingKey only opens the "One last step" screen (POST /lead/:id/financing), never the phone or email endpoints,
+ * and there's no sheet or booking link: whoever knows a buyer's number must not get at their sheet or email.
+ * A cash lead that now picks Financing becomes a financing lead (its sign-up date stays), and its sheet is rebuilt.
+ * The sheet goes again to the email ON THE LEAD (never the one just typed), at most once a day.
+ */
+async function repeatDealSignup(req, res, next, { existing, property, finance, loan, applicationUrl, downPayment, preApproved, slug }) {
+  if (existing.form !== "deal") return next(new ErrorHandler("This phone number is already registered.", 409));
+  const $set = {};
+  const switched = finance === "yes" && existing.needsFinancing !== "yes"; // with or without a loan question
+  if (switched) {
+    Object.assign($set, {
+      needsFinancing: "yes",
+      ...loan,
+      downPayment: downPaymentFrom(downPayment, "yes"),
+      preApproved: preApprovedFrom(preApproved, "yes"),
+      financingApplyUrl: applicationUrl || "",
+    });
+  }
+  const keyDoc = await PropertyLead.findById(existing._id).select("+applyKey").lean();
+  let financingKey = keyDoc?.applyKey || "";
+  if (!financingKey) $set.applyKey = financingKey = crypto.randomBytes(24).toString("hex");
+  if (Object.keys($set).length) await PropertyLead.updateOne({ _id: existing._id }, { $set });
+  const lead = { ...existing, ...$set };
+
+  const link = finance === "yes" ? (await applyLinkFor(lead, property)).url : "";
+  track(lead, "form_repeat", { source: "form", meta: { pay: finance === "yes" ? "financing" : "cash", switchedToFinancing: !!switched } });
+  if (!req.isQaTest) {
+    (switched ? dealSheetService.onSwitchedToFinancing(existing._id) : dealSheetService.resendExisting(existing._id))
+      .catch((e) => console.error(`[deal-sheet:${slug}] resend on repeat sign-up failed:`, e.message));
+  }
+  return res.status(409).json({
+    success: false,
+    message: "This phone number is already registered.",
+    alreadyRequested: true,
+    leadId: existing._id,
+    ref: existing.ref,
+    financingKey,
+    ...(link && existing.ref && { applyUrl: applyPageUrl(existing.ref, "form") }),
+  });
 }
 
 /**
@@ -125,8 +173,19 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
   // application link asks no loan questions on /deal, so a missing loan type means that one.
   const pickedLoan = loanType || (property.financing?.loans || []).find((l) => l.apply)?.loanType || "";
   const { loan, applicationUrl } = await leadLoan(property, finance === "yes" ? pickedLoan : "");
-  // /deal only: after sign-up the form shows the disclaimer and a button to the partner's application.
+  // /deal only: after sign-up the form shows the disclaimer and a button to the partner's application. The lead
+  // keeps the partner's link as it was (a record); every button and email goes through vihara.ai/apply/<ref>.
   const applyUrl = isDeal ? applicationUrl : "";
+  const isTest = isTestSignup({ email: normalizedEmail, phoneNormalized });
+
+  // /deal: one lead per person per deal, matched on the phone (the unique index) OR the email (Prajwal, 4 Dec 2026).
+  // A repeat gets the 409 with what the form needs to send a financing buyer on (repeatDealSignup).
+  if (isDeal) {
+    const existing = await PropertyLead.findOne({ propertySlug: slug, $or: [{ phoneNormalized }, { email: normalizedEmail }] })
+      .sort({ createdAt: 1 })
+      .lean();
+    if (existing) return repeatDealSignup(req, res, next, { existing, property, finance, loan, applicationUrl, downPayment, preApproved, slug });
+  }
   let lead;
   let ids = isDeal ? dealSheetService.newIdentifiers() : null;
   for (let attempt = 1; ; attempt++) {
@@ -159,8 +218,10 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
       lastTouch,
       ...trackingFrom(req, firstTouch, lastTouch),
       isQaTest: req.isQaTest === true,
+      isTest,
       ...(isDeal && {
         form: "deal",
+        applyKey: crypto.randomBytes(24).toString("hex"),
         purpose: PURPOSES.includes(purpose) ? purpose : "",
         timeline: TIMELINES.includes(timeline) ? timeline : "",
         language: leadLanguage(language),
@@ -177,13 +238,9 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
       continue;
     }
     if (err && err.code === 11000) {
-      // /deal: the same number already asked for this deal's sheet. Send that sheet again to the email ON THE LEAD
-      // (never the one just typed), at most once a day. The page shows "already sent".
-      if (isDeal && !req.isQaTest) {
-        PropertyLead.findOne({ propertySlug: slug, phoneNormalized }).select("_id").lean()
-          .then((existing) => existing && dealSheetService.resendExisting(existing._id))
-          .catch((e) => console.error(`[deal-sheet:${slug}] resend on repeat sign-up failed:`, e.message));
-      }
+      // Two sign-ups at once with the same number: the second is a repeat of the first.
+      const existing = isDeal ? await PropertyLead.findOne({ propertySlug: slug, phoneNormalized }).lean() : null;
+      if (existing) return repeatDealSignup(req, res, next, { existing, property, finance, loan, applicationUrl, downPayment, preApproved, slug });
       return next(new ErrorHandler("This phone number is already registered.", 409));
     }
     throw err;
@@ -236,10 +293,12 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
       bookUrl: bookUrl(lead.ref, ids.token),
       sheetUrl: sheetUrl(ids.token),
       cashOnly,
-      ...(applyUrl && { applyUrl }),
+      ...(applyUrl && { applyUrl: applyPageUrl(lead.ref, "form") }),
     }),
     ...(lead.isQaTest && { qaTest: { suppressed: [...(consent === true ? ["call"] : []), "slack", "enrichment", "brevo", "vtext"] } }),
   });
+
+  if (isDeal) track(lead, "form_submitted", { source: "form", meta: { pay: lead.needsFinancing === "yes" ? "financing" : "cash", timeline: lead.timeline, language: lead.language, loanType: lead.loanType } });
 
   // QA test leads stop here: no Slack post, paid enrichment, Brevo contact or text.
   if (lead.isQaTest) return;
@@ -250,6 +309,13 @@ const registerAndCall = catchAsyncError(async (req, res, next) => {
     const textTo = { phone: lead.phoneNormalized, street: property.street || property.productName, propertyId: property._id, language: lead.language };
     (lead.consent ? sendCode(lead, textTo) : sendSheetNotice(lead, textTo))
       .catch((e) => console.error(`[deal-sheet:${slug}] sign-up text failed:`, e.message));
+  }
+
+  // Team tests: the deal sheet email and the text above, nothing that reaches an advisor, Maya or Brevo's lists.
+  if (lead.isTest) {
+    if (isDeal) dealSheetService.onDealSignup(lead._id);
+    console.log(`[property-lead:${slug}] team test lead ${lead._id}: no Slack, enrichment or Brevo contact`);
+    return;
   }
 
   // ── Slack notification (fire-and-forget) ───────────────────────────────────

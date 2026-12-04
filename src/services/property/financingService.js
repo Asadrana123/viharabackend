@@ -283,6 +283,24 @@ async function leadLoan(product, loanType) {
   };
 }
 
+/**
+ * The lender application a financing lead should go to NOW (Prajwal, 4 Dec 2026): the Application link of their loan
+ * type on this property, or, when the form didn't ask the loan type, of the property's first offered loan that has
+ * one. "" for cash leads, properties with financing off, and loans without a link. Partner status doesn't matter
+ * here: a loan can't be on with a declined partner, and Pending review or Approved both work.
+ * @returns {Promise<{ url: string, loanType: string }>}
+ */
+async function applyLinkFor(lead, product) {
+  const none = { url: "", loanType: "" };
+  if (lead?.needsFinancing !== "yes" || product?.financing?.enabled !== true) return none;
+  const offered = product.financing.loans || [];
+  const record = await PropertyFinancing.findOne({ propertyId: product._id }).select("loans").lean();
+  const linkOf = (type) => record?.loans.find((l) => l.loanType === type && l.enabled)?.applicationUrl || "";
+  if (lead.loanType && offered.some((l) => l.loanType === lead.loanType)) return { url: linkOf(lead.loanType), loanType: lead.loanType };
+  const first = offered.find((l) => linkOf(l.loanType));
+  return first ? { url: linkOf(first.loanType), loanType: first.loanType } : none;
+}
+
 // ── Upload JSON / Property Importer ─────────────────────────────────────────
 
 const pick = (o, ...keys) => keys.map((k) => o?.[k]).find((v) => v !== undefined);
@@ -340,5 +358,5 @@ const isId = (id) => mongoose.Types.ObjectId.isValid(id);
 
 module.exports = {
   cleanLoans, diffFinancing, publicFinancing, cleanPartner, takeUploadFinancing,
-  saveFinancing, getFinancing, listPartners, savePartner, leadLoan, createProductWithFinancing, deleteFinancing, isId,
+  saveFinancing, getFinancing, listPartners, savePartner, leadLoan, applyLinkFor, createProductWithFinancing, deleteFinancing, isId,
 };

@@ -244,8 +244,8 @@ async function sendDealSheetEmail({ property, lead, params, paramsEs = null, pdf
         // 293 has its own subject ("Your private deal sheet for {PROPERTY_SHORT}"); only the 198 fallback sets one.
         subject: code === "E1v2" ? "" : `Your deal sheet for ${street}`,
         attachment: pdfBase64 ? [{ content: pdfBase64, name: `Vihara deal sheet - ${street}.pdf` }] : [],
-        extraTags: [`timeline:${params.TIMELINE || "30d"}`],
-      });
+        extraTags: [`timeline:${params.TIMELINE || "30d"}`, ...(params.REF ? [`ref:${params.REF}`] : [])],
+      }).then((r) => ({ ...r, code }));
     // Spanish leads: the Spanish deal sheet email (297), its own subject, the same PDF (in English for now). If Brevo
     // refuses it (e.g. still inactive), the English email below goes instead so the buyer still gets their sheet.
     if (lead.language === "es") {
@@ -258,9 +258,9 @@ async function sendDealSheetEmail({ property, lead, params, paramsEs = null, pdf
         lead: record,
         dedupKey: `${dedupKey}|es`,
         attachment: pdfBase64 ? [{ content: pdfBase64, name: `Vihara ficha - ${street}.pdf` }] : [],
-        extraTags: [`timeline:${params.TIMELINE || "30d"}`, "lang:es"],
+        extraTags: [`timeline:${params.TIMELINE || "30d"}`, "lang:es", ...(params.REF ? [`ref:${params.REF}`] : [])],
       });
-      if (es.sent || es.skipped) return es;
+      if (es.sent || es.skipped) return { ...es, code: "E1es" };
       console.warn(`[property-email] Spanish deal sheet email (297) failed (${es.error}); sending the English deal sheet email instead`);
     }
     // Template 293 (E1 v2). If Brevo refuses it (e.g. still inactive), the same email goes on 198 so the buyer

@@ -51,10 +51,20 @@ const sheetUrl = (token, marker) => `${getSiteUrl()}/s/${token}${marker ? `?v=${
 // The booking link. A ref alone is only 4 characters, so the link also carries the first 8 characters of the sheet
 // token (k): only with it does /b/ fill in the buyer's name and email on the booking page.
 const bookKey = (token) => String(token || "").slice(0, 8);
+// vihara.ai/apply/<ref>: our own link to the buyer's lender application (Prajwal, 4 Dec 2026). It looks up the
+// loan's CURRENT Application link on every visit, so emails and PDFs already sent follow a changed link or partner.
+// src = form | email | sheet, saved with the click. The short form is for people reading the sheet on paper.
+const applyUrl = (ref, src) => `${getSiteUrl()}/apply/${encodeURIComponent(ref)}${src ? `?src=${src}` : ""}`;
+const applyShort = (ref) => `${getSiteUrl().replace(/^https?:\/\/(www\.)?/, "")}/apply/${ref}`;
+// The tracked PDF download (vihara.ai/s/<token>/pdf), src = email | sheet | web.
+const pdfUrl = (token, src) => `${getSiteUrl()}/s/${token}/pdf${src ? `?src=${src}` : ""}`;
 const bookUrl = (ref, token) => `${getSiteUrl()}/b/${encodeURIComponent(ref)}?k=${bookKey(token)}`;
 
 module.exports = {
   PREAPPROVAL_URL,
+  applyUrl,
+  applyShort,
+  pdfUrl,
   STRATEGY_CALL_URL,
   WALKTHROUGH_URL,
   CODE_TTL_MS,

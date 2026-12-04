@@ -16,6 +16,9 @@ const { buildSheetData, emailParams, emailParamsEs } = require("./dealSheetData"
 const { renderPdf, storePdf, fetchStoredPdf } = require("./dealSheetRender");
 const { sendDealSheetEmail } = require("../propertyEmail/propertyEmailService");
 const { PDF_WAIT_MS } = require("../../config/dealSheet");
+const { track } = require("../leads/leadEvents");
+const { applyLinkFor } = require("../property/financingService");
+const { getDisclaimer } = require("../property/financingDisclaimer");
 
 // Everything dealSheetData and the email read from the inventory record.
 const PRODUCT_FIELDS =
@@ -37,11 +40,19 @@ async function loadProduct(slug) {
   return productModel.findOne({ slug }).select(PRODUCT_FIELDS).lean();
 }
 
+/** The sheet's data with the lender application link, when this financing lead's loan has one. */
+async function sheetWithFinancing(lead, product) {
+  const { url, loanType } = await applyLinkFor(lead, product);
+  if (!url) return buildSheetData(lead, product);
+  const words = await getDisclaimer();
+  return buildSheetData(lead, product, { hasApplyLink: true, loanType, disclaimer: lead.language === "es" ? words.shortNoteEs : words.shortNote });
+}
+
 /** The sheet's data, read fresh (for the /s/ page and the PDF). */
 async function sheetFor(lead) {
   const product = await loadProduct(lead.propertySlug);
   if (!product) return null;
-  return { sheet: buildSheetData(lead, product), product };
+  return { sheet: await sheetWithFinancing(lead, product), product };
 }
 
 /**
@@ -97,7 +108,7 @@ async function emailSheet(leadId, { pdf, dedupKey }) {
   if (!lead) return { sent: false };
   const product = await loadProduct(lead.propertySlug);
   if (!product) return { sent: false };
-  const sheet = buildSheetData(lead, product);
+  const sheet = await sheetWithFinancing(lead, product);
   const result = await sendDealSheetEmail({
     property: product,
     lead,
@@ -107,7 +118,15 @@ async function emailSheet(leadId, { pdf, dedupKey }) {
     dedupKey,
   });
   if (result.sent) {
-    await PropertyLead.updateOne({ _id: lead._id }, { $set: { "dealSheet.sentAt": new Date(), "dealSheet.emailedTo": lead.email } });
+    await PropertyLead.updateOne(
+      { _id: lead._id },
+      {
+        $set: { "dealSheet.sentAt": new Date(), "dealSheet.emailedTo": lead.email },
+        // The Brevo webhook matches delivered / opened / clicked to this lead by it.
+        ...(result.messageId ? { $addToSet: { "dealSheet.messageIds": result.messageId } } : {}),
+      }
+    );
+    track(lead, "sheet_email_sent", { meta: { messageId: result.messageId, template: result.code, language: lead.language } });
   }
   return result;
 }
@@ -142,6 +161,16 @@ async function onEmailChanged(leadId) {
   }
 }
 
+/** Signed up again and switched from cash to financing: rebuild (the financing card shows) and email it. */
+async function onSwitchedToFinancing(leadId) {
+  try {
+    const built = await withTimeout(buildSheet(leadId), PDF_WAIT_MS);
+    await emailSheet(leadId, { pdf: built.pdf, dedupKey: `deal-sheet-financing|${leadId}` });
+  } catch (err) {
+    console.error(`[deal-sheet] financing switch flow failed for lead ${leadId}:`, err.message);
+  }
+}
+
 /** Signed up again for the same deal: email the sheet they already have, to the address on the lead. */
 async function resendExisting(leadId) {
   try {
@@ -155,4 +184,7 @@ async function resendExisting(leadId) {
   }
 }
 
-module.exports = { emailSheet, latestPdf, newIdentifiers, newRef, sheetFor, buildSheet, onDealSignup, onPhoneVerified, onEmailChanged, resendExisting, PRODUCT_FIELDS };
+module.exports = {
+  emailSheet, latestPdf, newIdentifiers, newRef, sheetFor, buildSheet, onDealSignup, onPhoneVerified, onEmailChanged, resendExisting,
+  onSwitchedToFinancing, PRODUCT_FIELDS,
+};

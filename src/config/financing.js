@@ -13,6 +13,16 @@ const LOAN_LABELS = {
   other: "Other",
 };
 
+// The same names in Spanish, for Spanish emails and texts (the website has its own copy in dealStrings.ts).
+const LOAN_LABELS_ES = {
+  residential: "Préstamo hipotecario",
+  fha: "Préstamo FHA",
+  va: "Préstamo VA",
+  dscr: "Préstamo para propiedad de renta (DSCR)",
+  fix_flip: "Préstamo para remodelar y vender",
+  other: "Otro",
+};
+
 const PARTNER_TYPES = ["bank", "mortgage_lender", "private_lender", "hard_money_lender"];
 const PARTNER_STATUSES = ["pending", "approved", "declined"];
 const PARTNER_STATUS_LABELS = { pending: "Pending review", approved: "Approved", declined: "Declined" };
@@ -56,11 +66,14 @@ const DISCLAIMER_DEFAULTS = {
   formNoteEs: "Vihara no es un prestamista y no otorga préstamos ni toma decisiones de crédito. El financiamiento lo ofrece un socio hipotecario independiente.",
   exitNote: "Before you continue: you're leaving Vihara for our independent lending partner's website. Vihara is not a lender or mortgage broker and does not make loans, set rates or terms, or approve credit. Any loan application, pre-approval, rate, fee or decision is between you and the lender, under their terms and privacy policy. Vihara is not responsible for the lender's services, decisions or communications. Choosing financing does not change your offer or your place in the sale. Loan approval is not guaranteed.",
   exitNoteEs: "Antes de continuar: estás saliendo de Vihara hacia el sitio web de nuestro socio hipotecario independiente. Vihara no es un prestamista ni un corredor hipotecario y no otorga préstamos, fija tasas o condiciones, ni aprueba crédito. Cualquier solicitud, precalificación, tasa, cargo o decisión sobre el préstamo es entre tú y el prestamista, bajo sus términos y su política de privacidad. Vihara no es responsable de los servicios, decisiones o comunicaciones del prestamista. Elegir financiamiento no cambia tu oferta ni tu lugar en la venta. La aprobación del préstamo no está garantizada.",
+  // The short version (Prajwal, 4 Dec 2026): the deal sheet's financing card and the result screen's pre-approval block.
+  shortNote: "Vihara is not a lender and does not make loans or credit decisions. Any loan is between you and our independent lending partner, under their terms. Loan approval is not guaranteed.",
+  shortNoteEs: "Vihara no es un prestamista y no otorga préstamos ni toma decisiones de crédito. Cualquier préstamo es entre tú y nuestro socio hipotecario independiente, bajo sus términos. La aprobación del préstamo no está garantizada.",
 };
 const DISCLAIMER_FIELDS = Object.keys(DISCLAIMER_DEFAULTS);
 
 module.exports = {
   DISCLAIMER_DEFAULTS, DISCLAIMER_FIELDS,
   LOAN_SPOKEN, offeredLoans, paymentFact,
-  LOAN_TYPES, LOAN_LABELS, PARTNER_TYPES, PARTNER_STATUSES, PARTNER_STATUS_LABELS, FINANCEABILITY_LABELS, SEED_PARTNERS,
+  LOAN_TYPES, LOAN_LABELS, LOAN_LABELS_ES, PARTNER_TYPES, PARTNER_STATUSES, PARTNER_STATUS_LABELS, FINANCEABILITY_LABELS, SEED_PARTNERS,
 };

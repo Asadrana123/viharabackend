@@ -11,6 +11,8 @@ const financingSettingsSchema = new mongoose.Schema(
     formNoteEs: text,
     exitNote: text,
     exitNoteEs: text,
+    shortNote: text,
+    shortNoteEs: text,
     updatedBy: text,
   },
   { timestamps: true }

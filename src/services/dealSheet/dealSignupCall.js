@@ -31,6 +31,7 @@ async function placeDealSignupCall(leadId, { unverified = false } = {}) {
       duplicateOf: null,
       callingStopped: { $ne: true },
       isQaTest: { $ne: true },
+      isTest: { $ne: true }, // team tests: the flow runs, Maya doesn't call
     },
     { $set: { signupCallAt: new Date(), signupCallUnverified: unverified } },
     { new: true }
@@ -83,6 +84,7 @@ async function sweepUnverifiedCalls() {
       duplicateOf: null,
       callingStopped: { $ne: true },
       isQaTest: { $ne: true },
+      isTest: { $ne: true }, // team tests: the flow runs, Maya doesn't call
       createdAt: { $lte: new Date(now - UNVERIFIED_CALL_AFTER_MS), $gte: new Date(now - UNVERIFIED_CALL_MAX_AGE_MS) },
     })
       .select("_id propertySlug")
