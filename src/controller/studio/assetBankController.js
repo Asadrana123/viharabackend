@@ -6,8 +6,8 @@
 const catchAsyncError = require("../../middleware/catchAsyncError");
 const ErrorHandler = require("../../utils/errorhandler");
 const StudioAsset = require("../../model/studio/studioAssetModel");
-const { storage, uploadUrl, storedBytes, copyObject, deleteObject } = require("../../services/studio/cutStorage");
-const { cleanAsset, cleanMoveFrom, MISFILED_PREFIX } = require("../../services/studio/assetBankService");
+const { storage, uploadUrl, viewUrl, storedBytes, copyObject, deleteObject } = require("../../services/studio/cutStorage");
+const { cleanAsset, cleanMoveFrom, MISFILED_PREFIX, BANK_QUERY, BANK_SECTIONS, bankSection, bankItem, bankProperties, newestFirst, cleanBankProperty } = require("../../services/studio/assetBankService");
 
 const checked = (req, next) => {
   try {
@@ -69,4 +69,29 @@ const moveAsset = catchAsyncError(async (req, res, next) => {
   res.status(200).json({ success: true, key: asset.key });
 });
 
-module.exports = { knownAssets, assetLink, recordAsset, moveAsset };
+/* ----------------------------------------------------------------------------- The Asset bank page (2026-12-05) */
+
+/** The fields the page reads, so a property's long records (prompts) are not loaded for the list. */
+const LIST_FIELDS = "group source kind name approval.at details.shows_property -_id";
+
+/** GET /api/v1/studio/bank - every property with approved items, its count per section, newest first. */
+const bankList = catchAsyncError(async (req, res) => {
+  const records = await StudioAsset.find(BANK_QUERY).select(LIST_FIELDS).lean();
+  res.status(200).json({ success: true, sections: BANK_SECTIONS, properties: bankProperties(records) });
+});
+
+/** GET /api/v1/studio/bank/:propertyId - one property's approved pictures and videos, each with a 2-hour view link. */
+const bankForProperty = catchAsyncError(async (req, res, next) => {
+  let propertyId;
+  try {
+    propertyId = cleanBankProperty(req.params.propertyId);
+  } catch (e) {
+    return next(new ErrorHandler(e.message, 400));
+  }
+  const records = (await StudioAsset.find({ ...BANK_QUERY, group: propertyId }).select("-details.prompt -sha256 -__v").lean()).filter((a) => bankSection(a)).sort(newestFirst);
+  const ready = Boolean(storage());
+  const items = await Promise.all(records.map(async (a) => bankItem(a, ready ? await viewUrl(a.key) : null)));
+  res.status(200).json({ success: true, propertyId, sections: BANK_SECTIONS, items });
+});
+
+module.exports = { knownAssets, assetLink, recordAsset, moveAsset, bankList, bankForProperty };

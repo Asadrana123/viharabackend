@@ -96,6 +96,9 @@ const runSchema = new mongoose.Schema(
     clipProvider: { type: mongoose.Schema.Types.Mixed, default: null },
     // The area line (D-090): the lines the property may show today, best first, and the one the video uses.
     area: { type: mongoose.Schema.Types.Mixed, default: null },
+    // Saved clips the editor picked in the asset bank for this video (2026-12-05), and where each went in the plan.
+    savedClips: { type: [String], default: [] },
+    savedClipsView: { type: mongoose.Schema.Types.Mixed, default: null },
     // Where a long step is (the layers export), for the Studio's progress bar (Preetham, 2026-12-03); null when none runs.
     progress: { type: mongoose.Schema.Types.Mixed, default: null },
     // Lines longer than their cards, waiting for the editor's Yes or No (Preetham, 2026-12-03).
