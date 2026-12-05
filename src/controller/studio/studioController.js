@@ -23,7 +23,7 @@ const { keyMatches, cleanBatch, cleanFeedback, undelivered } = require("../../se
 const { storage, cleanCut, uploadUrl, viewUrl, storedBytes, putObject } = require("../../services/studio/cutStorage");
 const { cleanProposals, decideProblem, canSee, cleanDecision, undeliveredDecisions } = require("../../services/studio/proposalService");
 const { cleanProblem, cleanReply, problemView } = require("../../services/studio/problemService");
-const { cleanProgress, areaCommand, finishCommand, stagingMakeCommand, stagingDecideCommand, finishData, providerCommand, priceCommand, photosCommand, undoCommand, cleanTrack, trackRightsCommand, musicCommand, mayaCommand, timelineCommand, chatMessage, cleanChats, layersCommand, reopenCommand, soundCommand, viewCommand, retryCommand, newRunId, cleanUpdates, givenFields, cleanReady, actProblem, pickCommand, gateCommand, generateCommand, framesCommand, remakeCommand, clipCommand, buildCommand, cutCommand, cleanSlot, cleanModel, cleanStart, craftData, ideaCommand, craftCommand, hookCommand, voCommand, shotCommand, cleanImage } = require("../../services/studio/runService");
+const { castMakeCommand, castChooseCommand, castPickCommand, cleanCastUpload, cleanProgress, areaCommand, finishCommand, stagingMakeCommand, stagingDecideCommand, finishData, providerCommand, priceCommand, photosCommand, undoCommand, cleanTrack, trackRightsCommand, musicCommand, mayaCommand, timelineCommand, chatMessage, cleanChats, layersCommand, reopenCommand, soundCommand, viewCommand, retryCommand, newRunId, cleanUpdates, givenFields, cleanReady, actProblem, pickCommand, gateCommand, generateCommand, framesCommand, remakeCommand, clipCommand, buildCommand, cutCommand, cleanSlot, cleanModel, cleanStart, craftData, ideaCommand, craftCommand, hookCommand, voCommand, shotCommand, cleanImage } = require("../../services/studio/runService");
 
 const KEY = /^[a-z][a-z0-9-]{1,30}$/;
 
@@ -305,12 +305,12 @@ const decideStudioProposal = catchAsyncError(async (req, res, next) => {
 });
 
 const runView = async (r) => {
-  const { progress, outfit, finish, staging, storyStyle, priceChange, buyer, runId, propertyId, requestedByName, coreId, model, state, concepts, hooks, plan, error, frames, framesPrice, clips, cut, spent, costs, remakePrice, media, idea, craft, story, photos, unchecked, usablePhotos, todo, uploads, chat, commands, updatedAt, sfx, timeline, music, clipProvider, area, linesCheck } = r;
+  const { cast, progress, outfit, finish, staging, storyStyle, priceChange, buyer, runId, propertyId, requestedByName, coreId, model, state, concepts, hooks, plan, error, frames, framesPrice, clips, cut, spent, costs, remakePrice, media, idea, craft, story, photos, unchecked, usablePhotos, todo, uploads, chat, commands, updatedAt, sfx, timeline, music, clipProvider, area, linesCheck } = r;
   const urls = Object.fromEntries(await Promise.all(Object.entries(media ?? {}).map(async ([slot, m]) => [slot, await viewUrl(m.key)])));
   // The person's steps the server has not finished yet, oldest first, so the page shows a click as sent and
   // keeps its button from being clicked again while it runs.
   const pending = (commands ?? []).filter((c) => !c.doneAt).map((c) => ({ type: c.type, at: c.at, ...(c.choice ? { choice: c.choice } : {}) }));
-  return { outfit: outfit ?? null, finish: finish ?? null, staging: staging ?? null, storyStyle: storyStyle ?? null, priceChange: priceChange ?? [], buyer: buyer ?? null, runId, propertyId, requestedByName, coreId, model: model ?? null, state, concepts, hooks, plan, error, frames: frames ?? [], framesPrice: framesPrice ?? 0, clips, cut, spent, costs: costs ?? null, remakePrice: remakePrice ?? null, urls, idea: idea ?? null, craft: craft ?? null, story: story ?? [], photos: photos ?? [], unchecked: unchecked ?? [], usablePhotos: usablePhotos ?? 0, todo: todo ?? [], uploads: (uploads ?? []).map(({ name, kind, byName, at }) => ({ name, kind, byName, at })), pending, sfx: sfx !== false, chat: (chat ?? []).map(({ role, byName, text, change = null, action = null, attachments = [], at }) => ({ role, byName, text, change, action, attachments: attachments.map((x) => x.name), at })), timeline: timeline ?? null, music: music ?? null, clipProvider: clipProvider ?? null, area: area ?? null, progress: progress ?? null, linesCheck: linesCheck ?? null, layersBytes: media?.layers?.bytes ?? null, updatedAt: updatedAt ?? null };
+  return { cast: cast ?? null, outfit: outfit ?? null, finish: finish ?? null, staging: staging ?? null, storyStyle: storyStyle ?? null, priceChange: priceChange ?? [], buyer: buyer ?? null, runId, propertyId, requestedByName, coreId, model: model ?? null, state, concepts, hooks, plan, error, frames: frames ?? [], framesPrice: framesPrice ?? 0, clips, cut, spent, costs: costs ?? null, remakePrice: remakePrice ?? null, urls, idea: idea ?? null, craft: craft ?? null, story: story ?? [], photos: photos ?? [], unchecked: unchecked ?? [], usablePhotos: usablePhotos ?? 0, todo: todo ?? [], uploads: (uploads ?? []).map(({ name, kind, byName, at }) => ({ name, kind, byName, at })), pending, sfx: sfx !== false, chat: (chat ?? []).map(({ role, byName, text, change = null, action = null, attachments = [], at }) => ({ role, byName, text, change, action, attachments: attachments.map((x) => x.name), at })), timeline: timeline ?? null, music: music ?? null, clipProvider: clipProvider ?? null, area: area ?? null, progress: progress ?? null, linesCheck: linesCheck ?? null, layersBytes: media?.layers?.bytes ?? null, updatedAt: updatedAt ?? null };
 };
 
 /** GET /api/v1/studio/runs - the videos in progress, newest first, and the properties ready for one. */
@@ -403,6 +403,10 @@ const photosForRun = runStep(photosCommand);
 const finishForRun = runStep(finishCommand);
 const stagingMakeForRun = runStep(stagingMakeCommand);
 const stagingDecideForRun = runStep(stagingDecideCommand);
+// People besides Maya and Ollie (Preetham, 2026-12-05): make sheets, choose one, tick who is in the video.
+const castMakeForRun = runStep(castMakeCommand);
+const castChooseForRun = runStep(castChooseCommand);
+const castPickForRun = runStep(castPickCommand);
 // D-058: the editor confirms the property's new starting price, estimate or sale dates.
 const priceForRun = runStep(priceCommand);
 const undoForRun = runStep(undoCommand);
@@ -442,6 +446,31 @@ const imageForRun = catchAsyncError(async (req, res, next) => {
   const { contentType: _type, bytes: _bytes, ...data } = image;
   run.uploads = [...(run.uploads ?? []), { key: image.key, name: image.name, kind: image.kind, byName: name, at: new Date() }];
   run.commands.push({ type: "image", data, byName: name });
+  run.error = null;
+  await run.save();
+  res.status(200).json({ success: true, run: await runView(run.toObject()) });
+});
+
+/**
+ * POST /api/v1/studio/runs/:id/cast-upload (multipart: sheet, name, idea, fictional) - the editor's own character
+ * sheet (Preetham, 2026-12-05). Stored in the private bucket; the server fetches it and saves it under their name.
+ */
+const castUploadForRun = catchAsyncError(async (req, res, next) => {
+  if (!storage()) return next(new ErrorHandler("Image storage is not set up.", 503));
+  const run = await StudioRun.findOne({ runId: String(req.params.id) });
+  if (!run) return next(new ErrorHandler("No such video.", 404));
+  const problem = actProblem(run, req.user);
+  if (problem) return next(new ErrorHandler(problem, 403));
+  let sheet;
+  try {
+    sheet = cleanCastUpload(run, req.body, req.file);
+  } catch (e) {
+    return next(new ErrorHandler(e.message, 400));
+  }
+  await putObject(sheet.key, req.file.buffer, sheet.contentType);
+  const { name } = await decider(req.user);
+  const { contentType: _type, ...data } = sheet;
+  run.commands.push({ type: "cast-upload", data, byName: name });
   run.error = null;
   await run.save();
   res.status(200).json({ success: true, run: await runView(run.toObject()) });
@@ -503,7 +532,7 @@ const chatForRun = catchAsyncError(async (req, res, next) => {
 });
 
 /** Steps that change no state and no frames: a saved length, pace and voice speed, or an added image. */
-const QUIET_STEPS = new Set(["craft", "image", "view", "chat", "track"]);
+const QUIET_STEPS = new Set(["craft", "image", "view", "chat", "track", "cast-pick", "cast-upload", "cast-choose"]);
 
 /**
  * POST /api/v1/studio/runs/poll  { updates, done, ready } with the x-studio-key header. The server
@@ -564,7 +593,8 @@ const pollRuns = catchAsyncError(async (req, res, next) => {
     // A chat message's attachments go as short-lived links too (D-050).
     if (c.type === "chat") return { ...c.data, attachments: await Promise.all((c.data?.attachments ?? []).map(async (a) => ({ name: a.name, url: await viewUrl(a.key) }))) };
     // An uploaded image (D-047) or music track (D-052) goes as a short-lived link, never as its storage key.
-    if ((c.type !== "image" && c.type !== "track") || !c.data?.key) return c.data;
+    // So does an editor's own character sheet (Preetham, 2026-12-05).
+    if ((c.type !== "image" && c.type !== "track" && c.type !== "cast-upload") || !c.data?.key) return c.data;
     const { key, ...rest } = c.data;
     return { ...rest, url: await viewUrl(key) };
   };
@@ -734,4 +764,4 @@ const syncVideos = catchAsyncError(async (req, res, next) => {
   res.status(200).json({ success: true, stored: rows.length, feedback: undelivered(pending), decisions });
 });
 
-module.exports = { areaForRun, finishForRun, stagingMakeForRun, stagingDecideForRun, providerForRun, priceForRun, photosForRun, undoForRun, trackForRun, trackRightsForRun, musicForRun, mayaForRun, timelineForRun, chatForRun, layersForRun, reopenForRun, soundForRun, viewForRun, retryForRun, me, start, answer, updateSection, updateName, addNote, listEditors, addEditor, removeEditor, setEditorAdminAccess, importInterview, updateQuestions, listVideos, addVideoFeedback, syncVideos, requireSyncKey, areaFactsForStudio, cutLink, confirmCut, listProposals, decideStudioProposal, listRuns, startRun, setRunModel, pickForRun, gateForRun, generateForRun, framesForRun, remakeForRun, clipForRun, buildForRun, cutForRun, ideaForRun, craftForRun, hookForRun, voForRun, shotForRun, imageForRun, pollRuns, fileLink, confirmFile, listProblems, reportProblem, resolveProblem };
+module.exports = { castMakeForRun, castChooseForRun, castPickForRun, castUploadForRun, areaForRun, finishForRun, stagingMakeForRun, stagingDecideForRun, providerForRun, priceForRun, photosForRun, undoForRun, trackForRun, trackRightsForRun, musicForRun, mayaForRun, timelineForRun, chatForRun, layersForRun, reopenForRun, soundForRun, viewForRun, retryForRun, me, start, answer, updateSection, updateName, addNote, listEditors, addEditor, removeEditor, setEditorAdminAccess, importInterview, updateQuestions, listVideos, addVideoFeedback, syncVideos, requireSyncKey, areaFactsForStudio, cutLink, confirmCut, listProposals, decideStudioProposal, listRuns, startRun, setRunModel, pickForRun, gateForRun, generateForRun, framesForRun, remakeForRun, clipForRun, buildForRun, cutForRun, ideaForRun, craftForRun, hookForRun, voForRun, shotForRun, imageForRun, pollRuns, fileLink, confirmFile, listProblems, reportProblem, resolveProblem };

@@ -73,6 +73,11 @@ router.post("/runs/:id/photos", c.photosForRun);
 router.post("/runs/:id/finish", c.finishForRun);
 router.post("/runs/:id/staging/make", c.stagingMakeForRun);
 router.post("/runs/:id/staging/decide", c.stagingDecideForRun);
+// People besides Maya and Ollie (Preetham, 2026-12-05): make character sheets, choose one, upload one, tick who is in.
+router.post("/runs/:id/cast/make", c.castMakeForRun);
+router.post("/runs/:id/cast/choose", c.castChooseForRun);
+router.post("/runs/:id/cast/pick", c.castPickForRun);
+router.post("/runs/:id/cast/upload", imageUpload.single("sheet"), c.castUploadForRun);
 // D-058: the editor confirms the property's new price.
 router.post("/runs/:id/price", c.priceForRun);
 router.post("/runs/:id/undo", c.undoForRun);
