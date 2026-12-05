@@ -45,6 +45,16 @@ test("Make more: a saved person not chosen yet, with an optional change", () => 
   assert.throws(() => castMakeCommand(run(), { id: "nobody", count: 2 }), /not saved/);
 });
 
+test("a person the plan names with no record (LH960-V09) is described and uploaded for under the plan's id", () => {
+  const planned = run({ state: "gate-a", cast: { ...cast, inPlan: ["neighbour-two"], people: [...cast.people, { id: "neighbour-two", name: "neighbour-two", idea: "", origin: "brief", state: "no-brief", by: "", sheetSlot: null, options: [] }] } });
+  assert.deepEqual(castMakeCommand(planned, { id: "neighbour-two", name: "Bo", idea: "A neighbour in his 70s, flat cap", count: 2 }).command, { type: "cast-make", data: { id: "neighbour-two", name: "Bo", idea: "A neighbour in his 70s, flat cap", count: 2 } });
+  assert.throws(() => castMakeCommand(planned, { id: "neighbour-two", count: 2 }), /short name/);
+  const file = { buffer: Buffer.from("png"), size: 3, mimetype: "image/png" };
+  assert.equal(cleanCastUpload(planned, { id: "neighbour-two", name: "Bo", idea: "A neighbour", fictional: "true" }, file).id, "neighbour-two");
+  assert.throws(() => cleanCastUpload(planned, { id: "lena", name: "Lena", idea: "A neighbour", fictional: "true" }, file), /already has a chosen sheet/);
+  assert.throws(() => cleanCastUpload(planned, { id: "nobody", name: "X", idea: "A neighbour", fictional: "true" }, file), /not saved/);
+});
+
 test("Choose: only a sheet waiting for a choice", () => {
   const file = "assets/characters/raj/references/raj-sheet-v1.png";
   assert.deepEqual(castChooseCommand(run(), { id: "raj", file }).command, { type: "cast-choose", data: { id: "raj", file } });

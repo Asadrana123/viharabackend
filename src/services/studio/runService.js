@@ -460,6 +460,14 @@ function castMakeCommand(run, body) {
     const person = (cast.people ?? []).find((p) => p.id === id);
     if (!person) throw new Error("That person is not saved. Click Refresh from server.");
     if (person.state === "approved") throw new Error(`${person.name} already has a chosen sheet.`);
+    if (person.state === "no-brief") {
+      // A person the plan names with no record yet (LH960-V09): described now, kept under the plan's id.
+      const name = String(body?.name ?? "").trim();
+      const idea = String(body?.idea ?? "").trim();
+      if (!name || name.length > 40) throw new Error("Give the person a short name (up to 40 characters).");
+      if (idea.length < 10 || idea.length > 800) throw new Error("Describe the person in a few words: age, look, clothes, how they carry themselves.");
+      return { command: { type: "cast-make", data: { id, name, idea, count } }, state: run.state };
+    }
     const change = String(body?.change ?? "").trim();
     if (change.length > 400) throw new Error("Keep the change under 400 characters.");
     return { command: { type: "cast-make", data: { id, count, ...(change ? { change } : {}) } }, state: run.state };
@@ -508,8 +516,15 @@ function cleanCastUpload(run, body, file) {
   if (!name || name.length > 40) throw new Error("Give the person a short name (up to 40 characters).");
   if (idea.length < 3 || idea.length > 800) throw new Error("Say in a few words who they are (under 800 characters).");
   if (String(body?.fictional) !== "true") throw new Error("Confirm the sheet shows a made-up person, not a real or famous one.");
+  // For someone already on the panel without a chosen sheet (a person the plan names, or sheets not chosen yet).
+  const id = body?.id ? clip(body.id, 42) : null;
+  if (id) {
+    const person = (run.cast?.people ?? []).find((p) => p.id === id);
+    if (!person) throw new Error("That person is not saved. Click Refresh from server.");
+    if (person.state === "approved") throw new Error(`${person.name} already has a chosen sheet.`);
+  }
   const sha256 = crypto.createHash("sha256").update(file.buffer).digest("hex");
-  return { key: `uploads/${run.runId}/cast-${sha256}${ext}`, fileName: `sheet${ext}`, name, idea, fictional: true, contentType: file.mimetype };
+  return { key: `uploads/${run.runId}/cast-${sha256}${ext}`, fileName: `sheet${ext}`, name, idea, fictional: true, ...(id ? { id } : {}), contentType: file.mimetype };
 }
 
 /** The editor's craft choices, changed before the plan is written (D-047). */
