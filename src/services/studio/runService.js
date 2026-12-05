@@ -910,22 +910,39 @@ function framesCommand(run) {
   return { command: { type: "frames" }, state: "generating" };
 }
 
+/** The run states after the Clips step in which an approved clip can still be changed. */
+const CLIP_CHANGE_LATER = ["ready-to-build", "cut", "revision"];
+
 /** One clip at Gate B, or one storyboard frame (D-046). A rejection says why. */
 function clipCommand(run, body) {
   const board = run.state === "storyboard";
-  if (run.state !== "clips" && !board) throw new Error("This video is not waiting for its clips now.");
+  const decision = String(body?.decision ?? "");
+  // Make a change on an approved clip, also after the Clips step (Preetham, 2026-12-05, item 2): while the cut is to
+  // build, to review or being revised. Not once the cut is approved.
+  const later = (decision === "change" || decision === "remove") && CLIP_CHANGE_LATER.includes(run.state);
+  // Remove a clip (Preetham, 2026-12-05): only the clip goes; Maya's words stay and the next clip fills its time.
+  // The Creative OS refuses one it cannot remove (alone under its line, or the next clip too short), saying why.
+  if (decision === "remove") {
+    if (board || (run.state !== "clips" && !later)) throw new Error(run.state === "done" ? "This video is approved, so its clips cannot be changed now." : "This video is not waiting for its clips now.");
+    const ref = String(body?.ref ?? "");
+    const target = (run.clips ?? []).find((c) => c.ref === ref);
+    if (!target) throw new Error(`There is no clip ${ref}.`);
+    if (target.state === "changing") throw new Error("This clip is being made again now. Wait for it, then remove it if you still want to.");
+    return { command: { type: "remove", choice: ref }, state: "updating" };
+  }
+  if (run.state !== "clips" && !board && !later) throw new Error(run.state === "done" ? "This video is approved, so its clips cannot be changed now." : "This video is not waiting for its clips now.");
   const list = board ? run.frames ?? [] : run.clips;
   const ref = String(body?.ref ?? "");
   const target = list.find((c) => c.ref === ref);
   if (!target) throw new Error(`There is no ${board ? "frame" : "clip"} ${ref}.`);
-  const decision = String(body?.decision ?? "");
   if (decision === "undo") {
     // Dinesh, 2026-11-14: "there's no undo option. Or i can't cancel". Back to "to check", until it is made again.
     if (target.state === "pending") throw new Error(`This ${board ? "frame" : "clip"} has no decision to take back.`);
     const updated = list.map((c) => (c.ref === ref ? { ...c, state: "pending", note: null } : c));
     return { command: { type: "clip", choice: ref, decision: "undo" }, state: run.state, ...(board ? { frames: updated } : { clips: updated }) };
   }
-  if (target.state !== "pending") throw new Error(`This ${board ? "frame" : "clip"} is already ${target.state}.`);
+  const changeApproved = decision === "change" && !board && target.state === "approved";
+  if (target.state !== "pending" && !changeApproved) throw new Error(`This ${board ? "frame" : "clip"} is already ${target.state}.`);
   if (decision === "change") {
     // Preetham, 2026-12-03 (his change requests, item 3): a clip's change is taken on submit and the clip is made
     // again straight away, at the price on the button; no "rejected" state and no second click.
