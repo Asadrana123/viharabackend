@@ -9,7 +9,7 @@ const crypto = require("node:crypto");
 const STATES = new Set(["queued", "concepts", "concept-choice", "hooks", "hook-choice", "package", "gate-a", "approved", "frames", "storyboard", "generating", "clips", "ready-to-build", "building", "cut", "revision", "done", "rejected", "failed", "updating"]);
 // The limit for a video (D-044). The server checks it again against what was really spent.
 const VIDEO_LIMIT_USD = 15;
-const SLOT = /^(animatic|cut|layers|clip-[a-z0-9-]{1,80}|frame-[a-z0-9-]{1,80}|photo-[a-z0-9-]{1,80}|music-[a-z0-9-]{1,80}|staged-[a-z0-9-]{1,80}|reuse-[a-f0-9]{16,40})$/;
+const SLOT = /^(animatic|cut|layers|clip-[a-z0-9-]{1,80}|frame-[a-z0-9-]{1,80}|photo-[a-z0-9-]{1,80}|music-[a-z0-9-]{1,80}|staged-[a-z0-9-]{1,80}|cast-[a-z0-9-]{1,80}|reuse-[a-f0-9]{16,40})$/;
 const FRAME_KINDS = new Set(["photo", "presenter", "generated", "later", "screen"]);
 const MAX_WORDS = 2000;
 // The Claude models an editor may choose to write a video's concepts, hooks and plan. The choice is theirs.
@@ -196,6 +196,8 @@ function cleanUpdate(u) {
                 : [],
             }
           : null,
+      // People besides Maya and Ollie (Preetham, 2026-12-05): saved characters, who is ticked, who the plan names.
+      cast: u?.cast && typeof u.cast === "object" ? cleanCastView(u.cast) : null,
       usablePhotos: Number.isFinite(Number(u?.usablePhotos)) && u?.usablePhotos !== null && u?.usablePhotos !== undefined ? Math.max(0, Number(u.usablePhotos)) : null,
     },
   };
@@ -407,6 +409,107 @@ function stagingDecideCommand(run, body) {
     return { image, use, ...(use ? { faithful: true } : {}) };
   });
   return { command: { type: "staging-decide", data: { decisions } }, state: run.state };
+}
+
+/** Who is in the video can still change before the plan; sheets can be made until Gate A is approved. */
+const BEFORE_GATE_A = [...BEFORE_PLAN, "package", "gate-a"];
+const CAST_ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
+const CAST_STATES = ["no-brief", "presenter", "no-reference", "pending", "rejected", "approved"];
+
+/** The People panel as the Creative OS sends it (Preetham, 2026-12-05). */
+function cleanCastView(c) {
+  const ids = (list, n) => (Array.isArray(list) ? list.map((x) => clip(x, 42)).filter((x) => CAST_ID.test(x)).slice(0, n) : []);
+  return {
+    usdEach: Number(c.usdEach) || 0.05,
+    maxSheets: Math.min(4, Math.max(1, Number(c.maxSheets) || 4)),
+    maxPeople: Math.min(4, Math.max(1, Number(c.maxPeople) || 4)),
+    canPick: c.canPick === true,
+    canMake: c.canMake === true,
+    picked: ids(c.picked, 4),
+    inPlan: ids(c.inPlan, 10),
+    people: (Array.isArray(c.people) ? c.people : [])
+      .slice(0, 60)
+      .filter((p) => CAST_ID.test(String(p?.id ?? "")))
+      .map((p) => ({
+        id: clip(p.id, 42),
+        name: clip(p.name, 80),
+        idea: clip(p.idea, 1200),
+        origin: ["studio", "upload", "brief"].includes(p.origin) ? p.origin : "brief",
+        state: CAST_STATES.includes(p.state) ? p.state : "no-reference",
+        by: clip(p.by, 80),
+        sheetSlot: p.sheetSlot ? clip(p.sheetSlot, 90) : null,
+        options: (Array.isArray(p.options) ? p.options : []).slice(0, 4).map((o) => ({ file: clip(o?.file, 300), slot: clip(o?.slot, 90) })),
+      })),
+  };
+}
+
+/**
+ * The editor's Make click on a character's sheets (Preetham, 2026-12-05): a new person from a name and their idea, or
+ * more sheets of one already started, with a change in their words. 1 to 4 sheets, at the price shown, within $15.
+ */
+function castMakeCommand(run, body) {
+  if (!BEFORE_GATE_A.includes(run.state)) throw new Error("The plan is already approved, so no new person can join this video. Start a new video for them; saved characters are there for every video.");
+  const cast = run.cast ?? {};
+  const most = cast.maxSheets ?? 4;
+  const count = Math.trunc(Number(body?.count));
+  if (!(count >= 1 && count <= most)) throw new Error(`Make 1 to ${most} sheets at a time.`);
+  const price = count * (Number(cast.usdEach) || 0.05);
+  if ((run.spent ?? 0) + price > VIDEO_LIMIT_USD) throw new Error(`This is over the $${VIDEO_LIMIT_USD} limit for a video. An admin decides what happens next.`);
+  const id = body?.id ? clip(body.id, 42) : null;
+  if (id) {
+    const person = (cast.people ?? []).find((p) => p.id === id);
+    if (!person) throw new Error("That person is not saved. Click Refresh from server.");
+    if (person.state === "approved") throw new Error(`${person.name} already has a chosen sheet.`);
+    const change = String(body?.change ?? "").trim();
+    if (change.length > 400) throw new Error("Keep the change under 400 characters.");
+    return { command: { type: "cast-make", data: { id, count, ...(change ? { change } : {}) } }, state: run.state };
+  }
+  const name = String(body?.name ?? "").trim();
+  const idea = String(body?.idea ?? "").trim();
+  if (!name || name.length > 40) throw new Error("Give the person a short name (up to 40 characters).");
+  if (idea.length < 10) throw new Error("Describe the person in a few words: age, look, clothes, how they carry themselves.");
+  if (idea.length > 800) throw new Error("Keep the description under 800 characters.");
+  return { command: { type: "cast-make", data: { name, idea, count } }, state: run.state };
+}
+
+/** The editor chooses one of a character's sheets waiting for a choice. */
+function castChooseCommand(run, body) {
+  if (!BEFORE_GATE_A.includes(run.state)) throw new Error("The plan is already approved, so this can no longer change here.");
+  const id = clip(body?.id, 42);
+  const person = (run.cast?.people ?? []).find((p) => p.id === id);
+  const file = clip(body?.file, 300);
+  if (!person || !person.options.some((o) => o.file === file)) throw new Error("That sheet is not waiting for a choice. Click Refresh from server.");
+  return { command: { type: "cast-choose", data: { id, file } }, state: run.state };
+}
+
+/** The editor's ticks: who besides Maya and Ollie is in this video, before the plan is written. Free. */
+function castPickCommand(run, body) {
+  if (!BEFORE_PLAN.includes(run.state)) throw new Error("The plan is already written, so who is in it can no longer change here.");
+  const most = run.cast?.maxPeople ?? 4;
+  const saved = new Set((run.cast?.people ?? []).filter((p) => p.state !== "no-brief").map((p) => p.id));
+  const ids = [...new Set((Array.isArray(body?.ids) ? body.ids : []).map((x) => clip(x, 42)))];
+  if (ids.length > most) throw new Error(`Choose at most ${most} people for one video.`);
+  for (const id of ids) if (!saved.has(id)) throw new Error("That person is not saved. Click Refresh from server.");
+  return { command: { type: "cast-pick", data: { ids } }, state: run.state };
+}
+
+/**
+ * The editor's own character sheet (Preetham, 2026-12-05: "they can give us their already generated character
+ * sheets"): a name, a few words, the picture, and their word that it shows a made-up person (D-033).
+ */
+function cleanCastUpload(run, body, file) {
+  if (["done", "rejected", "failed"].includes(run.state)) throw new Error("This video is finished.");
+  if (!file?.buffer?.length) throw new Error("Choose the character sheet picture.");
+  if (file.size > MAX_IMAGE_BYTES) throw new Error("Pictures are at most 25 MB.");
+  const ext = IMAGE_TYPES[file.mimetype];
+  if (!ext) throw new Error("Upload a JPEG, PNG or WebP picture.");
+  const name = String(body?.name ?? "").trim();
+  const idea = String(body?.idea ?? "").trim();
+  if (!name || name.length > 40) throw new Error("Give the person a short name (up to 40 characters).");
+  if (idea.length < 3 || idea.length > 800) throw new Error("Say in a few words who they are (under 800 characters).");
+  if (String(body?.fictional) !== "true") throw new Error("Confirm the sheet shows a made-up person, not a real or famous one.");
+  const sha256 = crypto.createHash("sha256").update(file.buffer).digest("hex");
+  return { key: `uploads/${run.runId}/cast-${sha256}${ext}`, fileName: `sheet${ext}`, name, idea, fictional: true, contentType: file.mimetype };
 }
 
 /** The editor's craft choices, changed before the plan is written (D-047). */
@@ -1062,4 +1165,4 @@ function cleanProgress(list) {
   });
 }
 
-module.exports = { cleanProgress, cleanArea, areaCommand, AREA_STATES, cleanReuse, CTA_KINDS, cleanFinish, finishData, finishCommand, stagingMakeCommand, stagingDecideCommand, STORY_STYLES, OLLIE_PLACES, cleanStory, providerCommand, cleanClipProvider, priceCommand, BUYER_TYPES, AWARENESS_STAGES, cleanBuyer, photosCommand, PHOTO_CHOICES, undoCommand, UNDO_STATES, cleanTrack, trackRightsCommand, musicCommand, cleanMusic, mayaCommand, timelineCommand, cleanMaya, cleanTimeline, chatMessage, cleanChats, CHAT_TYPES, layersCommand, reopenCommand, REOPEN_FROM, soundCommand, CUT_LAYERS, viewCommand, retryCommand, cleanCraft, cleanStart, craftData, ideaCommand, craftCommand, hookCommand, voCommand, shotCommand, cleanImage, VIDEO_LIMIT_USD, CLAUDE_MODELS, cleanModel, generateCommand, framesCommand, remakeCommand, clipCommand, buildCommand, cutCommand, cleanSlot, newRunId, cleanUpdate, cleanUpdates, givenFields, cleanReady, actProblem, pickCommand, gateCommand };
+module.exports = { cleanCastView, castMakeCommand, castChooseCommand, castPickCommand, cleanCastUpload, cleanProgress, cleanArea, areaCommand, AREA_STATES, cleanReuse, CTA_KINDS, cleanFinish, finishData, finishCommand, stagingMakeCommand, stagingDecideCommand, STORY_STYLES, OLLIE_PLACES, cleanStory, providerCommand, cleanClipProvider, priceCommand, BUYER_TYPES, AWARENESS_STAGES, cleanBuyer, photosCommand, PHOTO_CHOICES, undoCommand, UNDO_STATES, cleanTrack, trackRightsCommand, musicCommand, cleanMusic, mayaCommand, timelineCommand, cleanMaya, cleanTimeline, chatMessage, cleanChats, CHAT_TYPES, layersCommand, reopenCommand, REOPEN_FROM, soundCommand, CUT_LAYERS, viewCommand, retryCommand, cleanCraft, cleanStart, craftData, ideaCommand, craftCommand, hookCommand, voCommand, shotCommand, cleanImage, VIDEO_LIMIT_USD, CLAUDE_MODELS, cleanModel, generateCommand, framesCommand, remakeCommand, clipCommand, buildCommand, cutCommand, cleanSlot, newRunId, cleanUpdate, cleanUpdates, givenFields, cleanReady, actProblem, pickCommand, gateCommand };
