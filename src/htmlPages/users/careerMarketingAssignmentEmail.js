@@ -59,8 +59,7 @@ const careerMarketingAssignmentEmail = (firstName) => {
         </p>
 
         <p style="margin:0 0 15px 0;font-size:14px;line-height:1.6;color:#555;">
-          We encourage you to give this assignment your 100%. If your submission meets our expectations, we will share an
-          offer letter with you within 72 hours of reviewing it.
+          Put your best work into this. We review every submission and will get back to you with next steps.
         </p>
 
         <p style="margin:0 0 15px 0;font-size:14px;line-height:1.6;color:#555;">
