@@ -190,3 +190,18 @@ test("a clip's change is taken on submit and made again in one step (Preetham, 2
   assert.throws(() => clipCommand(run({ state: "clips", clips, spent: 14.9 }), { ref: "two/s1", decision: "change", words: "lower" }), /limit/);
   assert.throws(() => clipCommand(run({ state: "storyboard", frames: [{ ref: "hook/still", state: "pending" }] }), { ref: "hook/still", decision: "change", words: "x" }), /Draw again/);
 });
+
+test("Make a change on an approved clip, also after the Clips step, not once the video is approved (Preetham, 2026-12-05)", () => {
+  const { clipCommand } = require("./runService");
+  const clips = [{ ref: "two/s1", state: "approved", note: null, usd: 0.38 }];
+  for (const state of ["clips", "ready-to-build", "cut", "revision"]) {
+    const step = clipCommand(run({ state, clips, spent: 5 }), { ref: "two/s1", decision: "change", words: "camera lower" });
+    assert.equal(step.state, "generating", state);
+    assert.equal(step.clips[0].state, "changing");
+  }
+  assert.throws(() => clipCommand(run({ state: "done", clips }), { ref: "two/s1", decision: "change", words: "lower" }), /approved, so its clips cannot be changed/);
+  // Only a change reaches an approved clip after the Clips step; approving or rejecting there is still refused.
+  assert.throws(() => clipCommand(run({ state: "cut", clips }), { ref: "two/s1", decision: "reject", words: "lower" }), /not waiting for its clips/);
+  assert.throws(() => clipCommand(run({ state: "clips", clips }), { ref: "two/s1", decision: "reject", words: "lower" }), /already approved/);
+  assert.throws(() => clipCommand(run({ state: "clips", clips: [{ ref: "two/s1", state: "rejected", usd: 0.38 }] }), { ref: "two/s1", decision: "change", words: "lower" }), /already rejected/);
+});
