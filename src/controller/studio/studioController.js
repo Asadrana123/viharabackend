@@ -14,6 +14,8 @@ const StudioProposal = require("../../model/studio/studioProposalModel");
 const StudioRun = require("../../model/studio/studioRunModel");
 const StudioReady = require("../../model/studio/studioReadyModel");
 const StudioProblem = require("../../model/studio/studioProblemModel");
+const StudioAsset = require("../../model/studio/studioAssetModel");
+const { cleanSavedClips, savedClipsQuery } = require("../../services/studio/assetBankService");
 const userModel = require("../../model/users/userModel");
 const { getIoInstance } = require("../../socket/getIoInstance");
 const { getAreaFacts } = require("../../services/propertyFunnel/areaFactsService");
@@ -305,12 +307,12 @@ const decideStudioProposal = catchAsyncError(async (req, res, next) => {
 });
 
 const runView = async (r) => {
-  const { cast, progress, outfit, finish, staging, storyStyle, priceChange, buyer, runId, propertyId, requestedByName, coreId, model, state, concepts, hooks, plan, error, frames, framesPrice, clips, cut, spent, costs, remakePrice, media, idea, craft, story, photos, unchecked, usablePhotos, todo, uploads, chat, commands, updatedAt, sfx, timeline, music, clipProvider, area, linesCheck } = r;
+  const { cast, progress, outfit, finish, staging, storyStyle, priceChange, buyer, runId, propertyId, requestedByName, coreId, model, state, concepts, hooks, plan, error, frames, framesPrice, clips, cut, spent, costs, remakePrice, media, idea, craft, story, photos, unchecked, usablePhotos, todo, uploads, chat, commands, updatedAt, sfx, timeline, music, clipProvider, area, linesCheck, savedClips, savedClipsView } = r;
   const urls = Object.fromEntries(await Promise.all(Object.entries(media ?? {}).map(async ([slot, m]) => [slot, await viewUrl(m.key)])));
   // The person's steps the server has not finished yet, oldest first, so the page shows a click as sent and
   // keeps its button from being clicked again while it runs.
   const pending = (commands ?? []).filter((c) => !c.doneAt).map((c) => ({ type: c.type, at: c.at, ...(c.choice ? { choice: c.choice } : {}) }));
-  return { cast: cast ?? null, outfit: outfit ?? null, finish: finish ?? null, staging: staging ?? null, storyStyle: storyStyle ?? null, priceChange: priceChange ?? [], buyer: buyer ?? null, runId, propertyId, requestedByName, coreId, model: model ?? null, state, concepts, hooks, plan, error, frames: frames ?? [], framesPrice: framesPrice ?? 0, clips, cut, spent, costs: costs ?? null, remakePrice: remakePrice ?? null, urls, idea: idea ?? null, craft: craft ?? null, story: story ?? [], photos: photos ?? [], unchecked: unchecked ?? [], usablePhotos: usablePhotos ?? 0, todo: todo ?? [], uploads: (uploads ?? []).map(({ name, kind, byName, at }) => ({ name, kind, byName, at })), pending, sfx: sfx !== false, chat: (chat ?? []).map(({ role, byName, text, change = null, action = null, attachments = [], at }) => ({ role, byName, text, change, action, attachments: attachments.map((x) => x.name), at })), timeline: timeline ?? null, music: music ?? null, clipProvider: clipProvider ?? null, area: area ?? null, progress: progress ?? null, linesCheck: linesCheck ?? null, layersBytes: media?.layers?.bytes ?? null, updatedAt: updatedAt ?? null };
+  return { cast: cast ?? null, outfit: outfit ?? null, finish: finish ?? null, staging: staging ?? null, storyStyle: storyStyle ?? null, priceChange: priceChange ?? [], buyer: buyer ?? null, runId, propertyId, requestedByName, coreId, model: model ?? null, state, concepts, hooks, plan, error, frames: frames ?? [], framesPrice: framesPrice ?? 0, clips, cut, spent, costs: costs ?? null, remakePrice: remakePrice ?? null, urls, idea: idea ?? null, craft: craft ?? null, story: story ?? [], photos: photos ?? [], unchecked: unchecked ?? [], usablePhotos: usablePhotos ?? 0, todo: todo ?? [], uploads: (uploads ?? []).map(({ name, kind, byName, at }) => ({ name, kind, byName, at })), pending, sfx: sfx !== false, chat: (chat ?? []).map(({ role, byName, text, change = null, action = null, attachments = [], at }) => ({ role, byName, text, change, action, attachments: attachments.map((x) => x.name), at })), timeline: timeline ?? null, music: music ?? null, clipProvider: clipProvider ?? null, area: area ?? null, savedClips: savedClips ?? [], savedClipsView: savedClipsView ?? null, progress: progress ?? null, linesCheck: linesCheck ?? null, layersBytes: media?.layers?.bytes ?? null, updatedAt: updatedAt ?? null };
 };
 
 /** GET /api/v1/studio/runs - the videos in progress, newest first, and the properties ready for one. */
@@ -336,10 +338,18 @@ const startRun = catchAsyncError(async (req, res, next) => {
   if (!inputs.buyer) return next(new ErrorHandler("Choose who this video is for: one buyer type.", 400));
   const ready = await StudioReady.findOne({ key: "videos" }).lean();
   if (!ready?.rows.some((r) => r.propertyId === propertyId && r.ready)) return next(new ErrorHandler("That property is not ready for a video.", 400));
+  // Saved clips the editor picked in the asset bank (2026-12-05): each an approved clip of this property there.
+  let savedClips;
+  try {
+    savedClips = cleanSavedClips(req.body?.savedClips);
+  } catch (e) {
+    return next(new ErrorHandler(e.message, 400));
+  }
+  if (savedClips.length && (await StudioAsset.countDocuments(savedClipsQuery(propertyId, savedClips))) !== savedClips.length) return next(new ErrorHandler("One of the picked clips is not an approved clip of this property in the asset bank. Go back to the asset bank and pick again.", 400));
   const { name } = await decider(req.user);
   // D-047, D-057: the editor's own idea and craft, if given, and the buyer go with the opening step.
-  const data = { ...(inputs.idea ? { idea: inputs.idea } : {}), ...(inputs.craft ? { craft: craftData(inputs.craft) } : {}), buyer: { icp_id: inputs.buyer.icpId, awareness_stage: inputs.buyer.stage }, ...(inputs.story ? { story: inputs.story } : {}), ...(inputs.finish ? { finish: finishData(inputs.finish) } : {}), ...(inputs.outfit ? { outfit: inputs.outfit } : {}) };
-  const run = await StudioRun.create({ runId: newRunId(), propertyId, requestedBy: req.user._id, requestedByName: name, model, state: "queued", idea: inputs.idea, craft: inputs.craft, buyer: inputs.buyer, storyStyle: inputs.story, finish: inputs.finish, outfit: inputs.outfit, commands: [{ type: "open", byName: name, data }] });
+  const data = { ...(inputs.idea ? { idea: inputs.idea } : {}), ...(inputs.craft ? { craft: craftData(inputs.craft) } : {}), buyer: { icp_id: inputs.buyer.icpId, awareness_stage: inputs.buyer.stage }, ...(inputs.story ? { story: inputs.story } : {}), ...(inputs.finish ? { finish: finishData(inputs.finish) } : {}), ...(inputs.outfit ? { outfit: inputs.outfit } : {}), ...(savedClips.length ? { saved_clips: savedClips } : {}) };
+  const run = await StudioRun.create({ runId: newRunId(), propertyId, requestedBy: req.user._id, requestedByName: name, model, state: "queued", idea: inputs.idea, craft: inputs.craft, buyer: inputs.buyer, storyStyle: inputs.story, finish: inputs.finish, outfit: inputs.outfit, savedClips, commands: [{ type: "open", byName: name, data }] });
   res.status(201).json({ success: true, run: await runView(run.toObject()) });
 });
 

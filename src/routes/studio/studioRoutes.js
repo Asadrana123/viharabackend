@@ -42,6 +42,9 @@ router.post("/assets/move", c.requireSyncKey, assets.moveAsset);
 // Editors and admins.
 router.use(isAuthenticated, authorizeRoles("editor", "admin"));
 router.get("/me", c.me);
+// The Asset bank page (2026-12-05): approved pictures and videos by property, to look at and reuse.
+router.get("/bank", assets.bankList);
+router.get("/bank/:propertyId", assets.bankForProperty);
 router.post("/interview/start", c.start);
 router.post("/interview/answer", c.answer);
 router.put("/profile/name", c.updateName);

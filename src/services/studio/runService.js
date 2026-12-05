@@ -5,6 +5,7 @@
 // and a person's words are kept as typed. Nothing paid is started from here.
 
 const crypto = require("node:crypto");
+const { cleanSavedClipsView } = require("./assetBankService");
 
 const STATES = new Set(["queued", "concepts", "concept-choice", "hooks", "hook-choice", "package", "gate-a", "approved", "frames", "storyboard", "generating", "clips", "ready-to-build", "building", "cut", "revision", "done", "rejected", "failed", "updating"]);
 // The limit for a video (D-044). The server checks it again against what was really spent.
@@ -160,6 +161,8 @@ function cleanUpdate(u) {
       clipProvider: cleanClipProvider(u?.clipProvider),
       // The area line (D-090): the lines that pass today, best first, and the one the video uses.
       area: cleanArea(u?.area),
+      // Saved clips picked in the asset bank (2026-12-05): each one, and the shot it went on or why it did not.
+      savedClipsView: cleanSavedClipsView(u?.savedClips),
       // Lines the editor saved that are longer than their cards, waiting for Yes or No (Preetham, 2026-12-03).
       linesCheck: cleanLinesCheck(u?.linesCheck),
       framesPrice: Number(u?.framesPrice) || 0,
