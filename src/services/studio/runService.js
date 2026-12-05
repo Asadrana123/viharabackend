@@ -919,7 +919,17 @@ function clipCommand(run, body) {
   const decision = String(body?.decision ?? "");
   // Make a change on an approved clip, also after the Clips step (Preetham, 2026-12-05, item 2): while the cut is to
   // build, to review or being revised. Not once the cut is approved.
-  const later = decision === "change" && CLIP_CHANGE_LATER.includes(run.state);
+  const later = (decision === "change" || decision === "remove") && CLIP_CHANGE_LATER.includes(run.state);
+  // Remove a clip (Preetham, 2026-12-05): only the clip goes; Maya's words stay and the next clip fills its time.
+  // The Creative OS refuses one it cannot remove (alone under its line, or the next clip too short), saying why.
+  if (decision === "remove") {
+    if (board || (run.state !== "clips" && !later)) throw new Error(run.state === "done" ? "This video is approved, so its clips cannot be changed now." : "This video is not waiting for its clips now.");
+    const ref = String(body?.ref ?? "");
+    const target = (run.clips ?? []).find((c) => c.ref === ref);
+    if (!target) throw new Error(`There is no clip ${ref}.`);
+    if (target.state === "changing") throw new Error("This clip is being made again now. Wait for it, then remove it if you still want to.");
+    return { command: { type: "remove", choice: ref }, state: "updating" };
+  }
   if (run.state !== "clips" && !board && !later) throw new Error(run.state === "done" ? "This video is approved, so its clips cannot be changed now." : "This video is not waiting for its clips now.");
   const list = board ? run.frames ?? [] : run.clips;
   const ref = String(body?.ref ?? "");

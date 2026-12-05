@@ -205,3 +205,14 @@ test("Make a change on an approved clip, also after the Clips step, not once the
   assert.throws(() => clipCommand(run({ state: "clips", clips }), { ref: "two/s1", decision: "reject", words: "lower" }), /already approved/);
   assert.throws(() => clipCommand(run({ state: "clips", clips: [{ ref: "two/s1", state: "rejected", usd: 0.38 }] }), { ref: "two/s1", decision: "change", words: "lower" }), /already rejected/);
 });
+
+test("Remove a clip: only the clip goes, Maya's words stay (Preetham, 2026-12-05)", () => {
+  const { clipCommand } = require("./runService");
+  const clips = [{ ref: "two/s1", state: "approved", usd: 0.38 }, { ref: "two/s2", state: "pending", usd: 0.38 }];
+  for (const state of ["clips", "ready-to-build", "cut", "revision"]) {
+    assert.deepEqual(clipCommand(run({ state, clips }), { ref: "two/s2", decision: "remove" }), { command: { type: "remove", choice: "two/s2" }, state: "updating" }, state);
+  }
+  assert.throws(() => clipCommand(run({ state: "done", clips }), { ref: "two/s1", decision: "remove" }), /approved/);
+  assert.throws(() => clipCommand(run({ state: "clips", clips }), { ref: "two/s9", decision: "remove" }), /no clip/);
+  assert.throws(() => clipCommand(run({ state: "clips", clips: [{ ref: "two/s1", state: "changing" }] }), { ref: "two/s1", decision: "remove" }), /being made again/);
+});
