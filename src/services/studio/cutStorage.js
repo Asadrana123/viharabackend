@@ -59,6 +59,17 @@ async function viewUrl(key, env = process.env) {
   return getSignedUrl(s.client, new GetObjectCommand({ Bucket: s.bucket, Key: key }), { expiresIn: VIEW_SECONDS });
 }
 
+/**
+ * A short-lived link that saves the file under the given name instead of playing it (the asset bank's Download,
+ * 2026-12-05). Private like a view link: signed, for two hours. The name is kept to plain characters.
+ */
+async function downloadUrl(key, fileName, env = process.env) {
+  const s = storage(env);
+  if (!s || !key) return null;
+  const name = String(fileName ?? "").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 140) || "file";
+  return getSignedUrl(s.client, new GetObjectCommand({ Bucket: s.bucket, Key: key, ResponseContentDisposition: `attachment; filename="${name}"` }), { expiresIn: VIEW_SECONDS });
+}
+
 /** Stores bytes the backend received (an editor's uploaded image, D-047). */
 async function putObject(key, body, contentType, env = process.env) {
   const s = storage(env);
@@ -112,4 +123,4 @@ async function deleteObject(key, env = process.env) {
   await s.client.send(new DeleteObjectCommand({ Bucket: s.bucket, Key: key }));
 }
 
-module.exports = { storage, cleanCut, uploadUrl, viewUrl, storedBytes, putObject, putFile, downloadTo, copyObject, deleteObject };
+module.exports = { storage, cleanCut, uploadUrl, viewUrl, downloadUrl, storedBytes, putObject, putFile, downloadTo, copyObject, deleteObject };

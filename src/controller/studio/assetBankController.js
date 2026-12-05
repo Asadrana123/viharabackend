@@ -6,8 +6,8 @@
 const catchAsyncError = require("../../middleware/catchAsyncError");
 const ErrorHandler = require("../../utils/errorhandler");
 const StudioAsset = require("../../model/studio/studioAssetModel");
-const { storage, uploadUrl, viewUrl, storedBytes, copyObject, deleteObject } = require("../../services/studio/cutStorage");
-const { cleanAsset, cleanMoveFrom, MISFILED_PREFIX, BANK_QUERY, BANK_SECTIONS, bankSection, bankItem, bankProperties, newestFirst, cleanBankProperty } = require("../../services/studio/assetBankService");
+const { storage, uploadUrl, viewUrl, downloadUrl, storedBytes, copyObject, deleteObject } = require("../../services/studio/cutStorage");
+const { cleanAsset, cleanMoveFrom, MISFILED_PREFIX, BANK_QUERY, BANK_SECTIONS, bankSection, bankItem, bankFileName, bankProperties, newestFirst, cleanBankProperty } = require("../../services/studio/assetBankService");
 
 const checked = (req, next) => {
   try {
@@ -90,7 +90,7 @@ const bankForProperty = catchAsyncError(async (req, res, next) => {
   }
   const records = (await StudioAsset.find({ ...BANK_QUERY, group: propertyId }).select("-details.prompt -sha256 -__v").lean()).filter((a) => bankSection(a)).sort(newestFirst);
   const ready = Boolean(storage());
-  const items = await Promise.all(records.map(async (a) => bankItem(a, ready ? await viewUrl(a.key) : null)));
+  const items = await Promise.all(records.map(async (a) => bankItem(a, ready ? await viewUrl(a.key) : null, ready ? await downloadUrl(a.key, bankFileName(a)) : null)));
   res.status(200).json({ success: true, propertyId, sections: BANK_SECTIONS, items });
 });
 

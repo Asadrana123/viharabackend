@@ -121,7 +121,7 @@ const PANS = new Set(["pan-lr", "pan-rl"]);
  * the storyboard shows for an earlier clip (D-081): its move, photographs and length, and its key, which a new
  * video uses to pick it.
  */
-function bankItem(a, url) {
+function bankItem(a, url, download = null) {
   const section = bankSection(a);
   const stem = String(a.name).replace(/\.[a-z0-9]+$/i, "");
   const motion = a.details?.motion ? String(a.details.motion) : null;
@@ -137,6 +137,11 @@ function bankItem(a, url) {
     name: a.name,
     media: /\.(mp4|webm|mov)$/i.test(a.name) ? "video" : "image",
     url: url ?? null,
+    // A short-lived link that saves the file as fileName (Adarsh, 2026-12-05: a Download on every item).
+    download: download ?? null,
+    fileName: bankFileName(a),
+    // An AI-made person or setting: the platform's AI label is turned on when it is posted.
+    aiMade: AI_MADE.has(section),
     test: a.test === true,
     approvedBy: a.approval?.by ?? null,
     approvedAt: a.approval?.at ?? null,
@@ -150,6 +155,23 @@ function bankItem(a, url) {
     noReuse: section !== "property-clips" || reusable ? null : PANS.has(motion) ? "A pan: not used in new videos (D-074)." : "Made before clips could be reused, so it can't go in a new video.",
   };
 }
+
+/**
+ * The name a download saves under, readable instead of the cache key: the video, the shot, and the move and photo
+ * (LH960-V05-two-s1-dolly-in-img-03.mp4); a finished video keeps its own name (AP-LH960-V05.mp4); a slide gets its
+ * creative's name in front (bb449-s22-…-slide-01.png).
+ */
+function bankFileName(a) {
+  const ext = (/\.([a-z0-9]+)$/i.exec(String(a.name)) || [])[1]?.toLowerCase() ?? "bin";
+  const section = bankSection(a);
+  if (section === "videos") return a.source === "ugc" && !String(a.name).startsWith(a.item) ? `${a.item}-${a.name}` : a.name;
+  if (section === "statics") return `${a.item}-${a.name}`;
+  const what = section === "property-clips" ? [a.details?.motion, shownImage(a.details?.first_frame)].filter(Boolean).join("-") || a.kind : a.kind;
+  return [a.item, a.shot ? String(a.shot).replace(/\//g, "-") : null, what].filter(Boolean).join("-") + `.${ext}`;
+}
+
+/** Made with AI and shown as a person or a place, not the property's own photos: the AI label goes on when posted. */
+const AI_MADE = new Set(["people", "settings"]);
 
 /** Newest approval first; a file with no date last. */
 const newestFirst = (x, y) => String(y.approvedAt ?? y.approval?.at ?? "").localeCompare(String(x.approvedAt ?? x.approval?.at ?? ""));
@@ -209,6 +231,7 @@ module.exports = {
   MAX_SAVED_CLIPS,
   bankSection,
   bankItem,
+  bankFileName,
   bankProperties,
   newestFirst,
   cleanBankProperty,

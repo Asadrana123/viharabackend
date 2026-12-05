@@ -100,3 +100,27 @@ test("the video page's note on the picked clips is cleaned", () => {
   assert.equal(cleanSavedClipsView(undefined), null);
   assert.deepEqual(cleanSavedClipsView([{ key: KEY, label: "Dolly in on img-03", shot: "two/s1", why: null, extra: 1 }]), [{ key: KEY, label: "Dolly in on img-03", shot: "two/s1", why: null }]);
 });
+
+test("a download saves under a readable name, and AI-made people and settings are marked", () => {
+  const { bankFileName } = require("./assetBankService");
+  assert.equal(bankFileName(record()), "FB1-V04-two-s1-photo-to-photo-img-12.mp4");
+  assert.equal(bankFileName(record({ source: "cut", kind: "cut", name: "AP-FB1-V03.mp4", shot: null })), "AP-FB1-V03.mp4");
+  assert.equal(bankFileName(record({ source: "ugc", kind: "cut", item: "FB1-UGC01", name: "FB1-UGC01-preview-v3.mp4" })), "FB1-UGC01-preview-v3.mp4");
+  assert.equal(bankFileName(record({ source: "creative", kind: "slide", item: "fb1-s01-house-number", name: "slide-01.png" })), "fb1-s01-house-number-slide-01.png");
+  assert.equal(bankFileName(record({ kind: "scene-talk", shot: "hook/presenter" })), "FB1-V04-hook-presenter-scene-talk.mp4");
+  assert.equal(bankItem(record({ kind: "scene-talk" })).aiMade, true);
+  assert.equal(bankItem(record({ kind: "setting" })).aiMade, true);
+  assert.equal(bankItem(record()).aiMade, false);
+  assert.equal(bankItem(record(), "v", "d").download, "d");
+});
+
+test("the download link is private and asks the browser to save the file under its name", async () => {
+  const { downloadUrl } = require("./cutStorage");
+  // Made-up settings: the link is signed on this machine and nothing is sent anywhere.
+  const env = { SPACES_KEY: "test-key", SPACES_SECRET: "test-secret", SPACES_REGION: "nyc3", SPACES_BUCKET: "test-bucket" };
+  const url = new URL(await downloadUrl("asset-bank/x/FB1-V04/background/a.mp4", "FB1 V04/two s1 \"x\".mp4", env));
+  assert.equal(url.searchParams.get("response-content-disposition"), 'attachment; filename="FB1-V04-two-s1-x-.mp4"');
+  assert.ok(url.searchParams.get("X-Amz-Signature"));
+  assert.equal(url.searchParams.get("X-Amz-Expires"), "7200");
+  assert.equal(await downloadUrl("k", "n.mp4", {}), null);
+});
